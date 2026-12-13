@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "1078645066259",
+    "project_id": "moviles-89220",
+    "storage_bucket": "moviles-89220.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1078645066259:android:5f86b3f361035dee734de6",
+        "android_client_info": {
+          "package_name": "com.example.calculadora_pan"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1078645066259-2pndk70s13eaa9cl35oatj55tujd5mpf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.calculadora_pan",
+            "certificate_hash": "9ee628ef8ab91932736da1f4a610136a4e211ff8"
+          }
+        },
+        {
+          "client_id": "1078645066259-dtki4cnesv7ud19jriombqdse4vn87sn.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDIPTmKnQKPQhBqse9kEDQIzNZoOyUDc_A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1078645066259-dtki4cnesv7ud19jriombqdse4vn87sn.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1078645066259-21iam7c7g70ugmtpisn8hu4jergchg3v.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.calculadoraPan"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
