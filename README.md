@@ -26,6 +26,15 @@ y marcas de tiempo. No se requiere conexión para crear o leer estos datos.
 Los modelos soportan JSON y `AppExportDto` genera/lee el sobre
 `schema_version: 1`. Un número de esquema desconocido se rechaza explícitamente.
 
+## Motor de cálculo
+
+`CalculatorEngine` es Dart puro y no depende de la interfaz. En creación, los
+gramos de harina principal forman la base panadera del 100%; la proporción 70/30
+o 60/40 determina el peso de harina secundaria respecto a la mezcla. En recetas
+existentes, las filas conservan su unidad, se convierten a gramos y las harinas
+marcadas componen la base para los porcentajes. Para volúmenes de ingredientes
+sin categoría de densidad conocida se debe aportar su densidad en g/ml.
+
 ## Configuración
 
 1. Instala las dependencias con `flutter pub get`.

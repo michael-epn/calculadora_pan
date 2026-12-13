@@ -1,0 +1,726 @@
+const _massOuncesToGrams = 28.349523125;
+const _massPoundsToGrams = 453.59237;
+
+enum CalculatorErrorCode {
+  invalidInput,
+  outsideAllowedRange,
+  invalidFatTotal,
+  negativeMainWater,
+  noIngredients,
+  noBaseFlour,
+  missingVolumeDensity,
+  invalidYield,
+}
+
+class CalculatorDomainException implements Exception {
+  const CalculatorDomainException(this.code, this.message);
+
+  final CalculatorErrorCode code;
+  final String message;
+
+  bool get isBlocking => true;
+
+  @override
+  String toString() => 'CalculatorDomainException($code): $message';
+}
+
+enum FlourBlendRatio {
+  primary70Secondary30(0.7, 0.3),
+  primary60Secondary40(0.6, 0.4);
+
+  const FlourBlendRatio(this.primaryShare, this.secondaryShare);
+
+  final double primaryShare;
+  final double secondaryShare;
+}
+
+enum FatType { butter, margarine, shortening }
+
+class FatAttributeMatrix {
+  const FatAttributeMatrix({
+    required this.flavor,
+    required this.moisture,
+    required this.emulsion,
+  });
+
+  final String flavor;
+  final String moisture;
+  final String emulsion;
+}
+
+const Map<FatType, FatAttributeMatrix> fatAttributeMatrix = {
+  FatType.butter: FatAttributeMatrix(
+    flavor: '+ Sabor',
+    moisture: '+ Humedad',
+    emulsion: '- Emulsión',
+  ),
+  FatType.margarine: FatAttributeMatrix(
+    flavor: '+/- Sabor',
+    moisture: '- Humedad',
+    emulsion: '+ Emulsión',
+  ),
+  FatType.shortening: FatAttributeMatrix(
+    flavor: '- Sabor',
+    moisture: '+ Humedad',
+    emulsion: '+/- Emulsión',
+  ),
+};
+
+enum PreFermentType { sponge, biga, poolish }
+
+class PreFermentInput {
+  const PreFermentInput({
+    required this.type,
+    required this.flourGrams,
+    required this.hydrationPercent,
+    required this.yeastPercent,
+  });
+
+  final PreFermentType type;
+  final double flourGrams;
+  final double hydrationPercent;
+  final double yeastPercent;
+}
+
+class PreFermentResult {
+  const PreFermentResult({
+    required this.type,
+    required this.flourGrams,
+    required this.hydrationPercent,
+    required this.yeastPercent,
+    required this.waterGrams,
+    required this.yeastGrams,
+    required this.totalMassGrams,
+    required this.waterPercentOfMainFlour,
+  });
+
+  final PreFermentType type;
+  final double flourGrams;
+  final double hydrationPercent;
+  final double yeastPercent;
+  final double waterGrams;
+  final double yeastGrams;
+  final double totalMassGrams;
+  final double waterPercentOfMainFlour;
+}
+
+class BreadCreationInput {
+  const BreadCreationInput({
+    required this.mainFlourGrams,
+    required this.saltPercent,
+    required this.sugarPercent,
+    required this.butterPercent,
+    required this.margarinePercent,
+    required this.shorteningPercent,
+    this.flourBlendRatio,
+    this.mainFlourName = 'Harina principal',
+    this.secondaryFlourName = 'Harina secundaria',
+    this.eggsEnabled = false,
+    this.eggsPercent,
+    this.milkEnabled = false,
+    this.milkPercent,
+    this.doughYeastPercent = 3,
+    this.preFerment,
+  });
+
+  /// Grams of the primary flour, which is the 100% baker's-percentage base.
+  ///
+  /// If a blend ratio is selected, this weight is the primary share of the
+  /// blend; the secondary flour weight is calculated from that ratio.
+  final double mainFlourGrams;
+  final String mainFlourName;
+  final String secondaryFlourName;
+  final FlourBlendRatio? flourBlendRatio;
+  final double saltPercent;
+  final double sugarPercent;
+  final double butterPercent;
+  final double margarinePercent;
+  final double shorteningPercent;
+  final bool eggsEnabled;
+  final double? eggsPercent;
+  final bool milkEnabled;
+  final double? milkPercent;
+  final double doughYeastPercent;
+  final PreFermentInput? preFerment;
+}
+
+class BreadCreationResult {
+  const BreadCreationResult({
+    required this.mainFlourName,
+    required this.mainFlourGrams,
+    required this.secondaryFlourName,
+    required this.secondaryFlourGrams,
+    required this.saltPercent,
+    required this.saltGrams,
+    required this.sugarPercent,
+    required this.sugarGrams,
+    required this.sugarWaterAdjustmentPercent,
+    required this.fatPercent,
+    required this.fatGrams,
+    required this.fatWaterAdjustmentPercent,
+    required this.eggsPercent,
+    required this.eggsGrams,
+    required this.milkPercent,
+    required this.milkGrams,
+    required this.doughYeastPercent,
+    required this.doughYeastGrams,
+    required this.preFerment,
+    required this.mainWaterPercent,
+    required this.mainWaterGrams,
+    required this.totalDoughGrams,
+  });
+
+  final String mainFlourName;
+  final double mainFlourGrams;
+  final String secondaryFlourName;
+  final double secondaryFlourGrams;
+  final double saltPercent;
+  final double saltGrams;
+  final double sugarPercent;
+  final double sugarGrams;
+  final double sugarWaterAdjustmentPercent;
+  final double fatPercent;
+  final Map<FatType, double> fatGrams;
+  final double fatWaterAdjustmentPercent;
+  final double eggsPercent;
+  final double eggsGrams;
+  final double milkPercent;
+  final double milkGrams;
+  final double doughYeastPercent;
+  final double doughYeastGrams;
+  final PreFermentResult? preFerment;
+  final double mainWaterPercent;
+  final double mainWaterGrams;
+  final double totalDoughGrams;
+
+  double get totalFatGrams =>
+      fatGrams.values.fold(0, (total, grams) => total + grams);
+}
+
+enum MeasurementUnit {
+  milligram,
+  gram,
+  kilogram,
+  milliliter,
+  liter,
+  ounce,
+  pound,
+  cup,
+  tablespoon,
+  teaspoon,
+}
+
+enum VolumeIngredientCategory { flour, liquid, sugar, other }
+
+enum OutputMassUnit { gram, kilogram, pound, ounce }
+
+class ExistingRecipeIngredientInput {
+  const ExistingRecipeIngredientInput({
+    required this.name,
+    required this.amount,
+    required this.unit,
+    this.category = VolumeIngredientCategory.other,
+    this.customDensityGramsPerMilliliter,
+    this.baseFlourOverride,
+  });
+
+  final String name;
+  final double amount;
+  final MeasurementUnit unit;
+  final VolumeIngredientCategory category;
+  final double? customDensityGramsPerMilliliter;
+
+  /// `null` uses lexical detection, otherwise manually forces on or off.
+  final bool? baseFlourOverride;
+}
+
+class ExistingRecipeIngredientResult {
+  const ExistingRecipeIngredientResult({
+    required this.name,
+    required this.originalAmount,
+    required this.originalUnit,
+    required this.weightGrams,
+    required this.isBaseFlour,
+    required this.bakerPercent,
+  });
+
+  final String name;
+  final double originalAmount;
+  final MeasurementUnit originalUnit;
+  final double weightGrams;
+  final bool isBaseFlour;
+  final double bakerPercent;
+}
+
+class ExistingRecipeResult {
+  const ExistingRecipeResult({
+    required this.ingredients,
+    required this.baseFlourGrams,
+    required this.totalMassGrams,
+    required this.outputUnit,
+    required this.totalMassInOutputUnit,
+    required this.fallbackWarning,
+  });
+
+  final List<ExistingRecipeIngredientResult> ingredients;
+  final double baseFlourGrams;
+  final double totalMassGrams;
+  final OutputMassUnit outputUnit;
+  final double totalMassInOutputUnit;
+  final String? fallbackWarning;
+}
+
+class DoughDivisionResult {
+  const DoughDivisionResult({
+    required this.totalMass,
+    required this.pieceCount,
+    required this.massPerPiece,
+    required this.leftoverMass,
+  });
+
+  /// All mass values use the same unit supplied to the division method.
+  final double totalMass;
+  final int pieceCount;
+  final double massPerPiece;
+  final double leftoverMass;
+}
+
+class CalculatorEngine {
+  const CalculatorEngine();
+
+  BreadCreationResult calculateBreadCreation(BreadCreationInput input) {
+    _requirePositiveFinite(input.mainFlourGrams, 'La harina principal');
+    _requireRange(input.saltPercent, 1.5, 2, 'La sal');
+    _requireRange(input.sugarPercent, 8, 15, 'El azúcar');
+
+    final fatPercent =
+        input.butterPercent + input.margarinePercent + input.shorteningPercent;
+    for (final entry in {
+      FatType.butter: input.butterPercent,
+      FatType.margarine: input.margarinePercent,
+      FatType.shortening: input.shorteningPercent,
+    }.entries) {
+      _requireNonNegativeFinite(entry.value, 'El porcentaje de ${entry.key}');
+    }
+    if (fatPercent < 10 || fatPercent > 25) {
+      throw CalculatorDomainException(
+        CalculatorErrorCode.invalidFatTotal,
+        'La grasa total debe estar entre 10% y 25%.',
+      );
+    }
+
+    final eggsPercent = input.eggsEnabled
+        ? _requireOptionalRange(input.eggsPercent, 10, 20, 'Los huevos')
+        : 0.0;
+    final milkPercent = input.milkEnabled
+        ? _requireOptionalRange(input.milkPercent, 10, 20, 'La leche')
+        : 0.0;
+
+    final preFerment = input.preFerment == null
+        ? null
+        : _calculatePreFerment(input.preFerment!, input.mainFlourGrams);
+    final doughYeastPercent = preFerment == null
+        ? _requireRange(
+            input.doughYeastPercent,
+            3,
+            5,
+            'La levadura del amasijo',
+          )
+        : 0.0;
+
+    final sugarWaterAdjustment = input.sugarPercent > 8
+        ? input.sugarPercent / 5
+        : 0.0;
+    final fatWaterAdjustment = fatPercent > 8 ? fatPercent / 3 : 0.0;
+    final preFermentWaterPercent = preFerment?.waterPercentOfMainFlour ?? 0;
+    final mainWaterPercent =
+        70 -
+        sugarWaterAdjustment -
+        fatWaterAdjustment -
+        milkPercent -
+        eggsPercent -
+        preFermentWaterPercent;
+    if (mainWaterPercent < 0) {
+      throw const CalculatorDomainException(
+        CalculatorErrorCode.negativeMainWater,
+        'La hidratación del pre-fermento o los líquidos opcionales ya cubren '
+        'el total de agua requerido.',
+      );
+    }
+
+    final mainFlourGrams = input.mainFlourGrams;
+    final secondaryFlourGrams = input.flourBlendRatio == null
+        ? 0.0
+        : mainFlourGrams *
+              input.flourBlendRatio!.secondaryShare /
+              input.flourBlendRatio!.primaryShare;
+    final saltGrams = _grams(mainFlourGrams, input.saltPercent);
+    final sugarGrams = _grams(mainFlourGrams, input.sugarPercent);
+    final fatGrams = Map<FatType, double>.unmodifiable({
+      FatType.butter: _grams(mainFlourGrams, input.butterPercent),
+      FatType.margarine: _grams(mainFlourGrams, input.margarinePercent),
+      FatType.shortening: _grams(mainFlourGrams, input.shorteningPercent),
+    });
+    final eggsGrams = _grams(mainFlourGrams, eggsPercent);
+    final milkGrams = _grams(mainFlourGrams, milkPercent);
+    final doughYeastGrams = _grams(mainFlourGrams, doughYeastPercent);
+    final mainWaterGrams = _grams(mainFlourGrams, mainWaterPercent);
+    final totalFatGrams = fatGrams.values.fold<double>(
+      0,
+      (total, grams) => total + grams,
+    );
+    final totalDoughGrams =
+        mainFlourGrams +
+        secondaryFlourGrams +
+        saltGrams +
+        sugarGrams +
+        totalFatGrams +
+        eggsGrams +
+        milkGrams +
+        doughYeastGrams +
+        mainWaterGrams +
+        (preFerment?.totalMassGrams ?? 0);
+
+    return BreadCreationResult(
+      mainFlourName: input.mainFlourName,
+      mainFlourGrams: mainFlourGrams,
+      secondaryFlourName: input.secondaryFlourName,
+      secondaryFlourGrams: secondaryFlourGrams,
+      saltPercent: input.saltPercent,
+      saltGrams: saltGrams,
+      sugarPercent: input.sugarPercent,
+      sugarGrams: sugarGrams,
+      sugarWaterAdjustmentPercent: sugarWaterAdjustment,
+      fatPercent: fatPercent,
+      fatGrams: fatGrams,
+      fatWaterAdjustmentPercent: fatWaterAdjustment,
+      eggsPercent: eggsPercent,
+      eggsGrams: eggsGrams,
+      milkPercent: milkPercent,
+      milkGrams: milkGrams,
+      doughYeastPercent: doughYeastPercent,
+      doughYeastGrams: doughYeastGrams,
+      preFerment: preFerment,
+      mainWaterPercent: mainWaterPercent,
+      mainWaterGrams: mainWaterGrams,
+      totalDoughGrams: totalDoughGrams,
+    );
+  }
+
+  ExistingRecipeResult calculateExistingRecipe({
+    required List<ExistingRecipeIngredientInput> ingredients,
+    required OutputMassUnit outputUnit,
+  }) {
+    if (ingredients.isEmpty) {
+      throw const CalculatorDomainException(
+        CalculatorErrorCode.noIngredients,
+        'Agrega al menos un ingrediente.',
+      );
+    }
+
+    final weights = <double>[];
+    final detectedBaseFlours = <bool>[];
+    for (final ingredient in ingredients) {
+      _requireNonNegativeFinite(
+        ingredient.amount,
+        'La cantidad de ${ingredient.name}',
+      );
+      weights.add(_toGrams(ingredient));
+      detectedBaseFlours.add(
+        ingredient.baseFlourOverride ?? _isLikelyBaseFlour(ingredient.name),
+      );
+    }
+
+    String? fallbackWarning;
+    var baseFlours = detectedBaseFlours;
+    if (!baseFlours.any((isBaseFlour) => isBaseFlour)) {
+      var heaviestIndex = 0;
+      for (var index = 1; index < weights.length; index++) {
+        if (weights[index] > weights[heaviestIndex]) {
+          heaviestIndex = index;
+        }
+      }
+      if (weights[heaviestIndex] <= 0) {
+        throw const CalculatorDomainException(
+          CalculatorErrorCode.noBaseFlour,
+          'El peso total de la harina base debe ser mayor que 0 g.',
+        );
+      }
+      baseFlours = List<bool>.generate(
+        ingredients.length,
+        (index) => index == heaviestIndex,
+      );
+      fallbackWarning =
+          'No se detectó una harina base; se usó "${ingredients[heaviestIndex].name}" '
+          '(${weights[heaviestIndex]} g) como base.';
+    }
+
+    var baseFlourGrams = 0.0;
+    var totalMassGrams = 0.0;
+    for (var index = 0; index < ingredients.length; index++) {
+      totalMassGrams += weights[index];
+      if (baseFlours[index]) baseFlourGrams += weights[index];
+    }
+    if (baseFlourGrams <= 0) {
+      throw const CalculatorDomainException(
+        CalculatorErrorCode.noBaseFlour,
+        'El peso total de la harina base debe ser mayor que 0 g.',
+      );
+    }
+
+    final results = List<ExistingRecipeIngredientResult>.generate(
+      ingredients.length,
+      (index) => ExistingRecipeIngredientResult(
+        name: ingredients[index].name,
+        originalAmount: ingredients[index].amount,
+        originalUnit: ingredients[index].unit,
+        weightGrams: weights[index],
+        isBaseFlour: baseFlours[index],
+        bakerPercent: weights[index] / baseFlourGrams * 100,
+      ),
+      growable: false,
+    );
+    return ExistingRecipeResult(
+      ingredients: List.unmodifiable(results),
+      baseFlourGrams: baseFlourGrams,
+      totalMassGrams: totalMassGrams,
+      outputUnit: outputUnit,
+      totalMassInOutputUnit: _fromGrams(totalMassGrams, outputUnit),
+      fallbackWarning: fallbackWarning,
+    );
+  }
+
+  DoughDivisionResult divideByUnits({
+    required double totalMass,
+    required int unitCount,
+  }) {
+    _requireNonNegativeFinite(totalMass, 'La masa total');
+    if (unitCount <= 0) {
+      throw const CalculatorDomainException(
+        CalculatorErrorCode.invalidYield,
+        'La cantidad de unidades debe ser mayor que 0.',
+      );
+    }
+    return DoughDivisionResult(
+      totalMass: totalMass,
+      pieceCount: unitCount,
+      massPerPiece: totalMass / unitCount,
+      leftoverMass: 0,
+    );
+  }
+
+  DoughDivisionResult divideByTargetWeight({
+    required double totalMass,
+    required double desiredMassPerPiece,
+  }) {
+    _requireNonNegativeFinite(totalMass, 'La masa total');
+    _requirePositiveFinite(desiredMassPerPiece, 'El peso deseado por pieza');
+    final quotient = totalMass / desiredMassPerPiece;
+    if (!quotient.isFinite) {
+      throw const CalculatorDomainException(
+        CalculatorErrorCode.invalidYield,
+        'La cantidad de piezas supera el rango calculable.',
+      );
+    }
+    final nearestCount = quotient.round();
+    final integerTolerance = 1e-12 * (quotient.abs() > 1 ? quotient.abs() : 1);
+    final adjustedPieceCount =
+        (quotient - nearestCount).abs() <= integerTolerance
+        ? nearestCount
+        : quotient.floor();
+    final rawLeftover = totalMass - adjustedPieceCount * desiredMassPerPiece;
+    final zeroTolerance = 1e-12 * (totalMass > 1 ? totalMass : 1);
+    final leftoverMass = rawLeftover.abs() <= zeroTolerance ? 0.0 : rawLeftover;
+    return DoughDivisionResult(
+      totalMass: totalMass,
+      pieceCount: adjustedPieceCount,
+      massPerPiece: desiredMassPerPiece,
+      leftoverMass: leftoverMass,
+    );
+  }
+
+  PreFermentResult _calculatePreFerment(
+    PreFermentInput input,
+    double mainFlourGrams,
+  ) {
+    _requirePositiveFinite(input.flourGrams, 'La harina del pre-fermento');
+    _requireRange(input.yeastPercent, 0.5, 6, 'La levadura del pre-fermento');
+    switch (input.type) {
+      case PreFermentType.sponge:
+        _requireRange(
+          input.hydrationPercent,
+          60,
+          70,
+          'La hidratación de la masa esponja',
+        );
+      case PreFermentType.biga:
+        _requireRange(
+          input.hydrationPercent,
+          50,
+          50,
+          'La hidratación de la biga',
+        );
+      case PreFermentType.poolish:
+        _requireRange(
+          input.hydrationPercent,
+          100,
+          100,
+          'La hidratación del poolish',
+        );
+    }
+
+    final waterGrams = _grams(input.flourGrams, input.hydrationPercent);
+    final yeastGrams = _grams(input.flourGrams, input.yeastPercent);
+    return PreFermentResult(
+      type: input.type,
+      flourGrams: input.flourGrams,
+      hydrationPercent: input.hydrationPercent,
+      yeastPercent: input.yeastPercent,
+      waterGrams: waterGrams,
+      yeastGrams: yeastGrams,
+      totalMassGrams: input.flourGrams + waterGrams + yeastGrams,
+      waterPercentOfMainFlour: waterGrams / mainFlourGrams * 100,
+    );
+  }
+
+  double _toGrams(ExistingRecipeIngredientInput ingredient) {
+    final unit = ingredient.unit;
+    switch (unit) {
+      case MeasurementUnit.milligram:
+        return ingredient.amount / 1000;
+      case MeasurementUnit.gram:
+        return ingredient.amount;
+      case MeasurementUnit.kilogram:
+        return ingredient.amount * 1000;
+      case MeasurementUnit.ounce:
+        return ingredient.amount * _massOuncesToGrams;
+      case MeasurementUnit.pound:
+        return ingredient.amount * _massPoundsToGrams;
+      case MeasurementUnit.milliliter:
+        return _volumeToGrams(ingredient, ingredient.amount);
+      case MeasurementUnit.liter:
+        return _volumeToGrams(ingredient, ingredient.amount * 1000);
+      case MeasurementUnit.cup:
+        return _volumeToGrams(ingredient, ingredient.amount * 240);
+      case MeasurementUnit.tablespoon:
+        return _volumeToGrams(ingredient, ingredient.amount * 15);
+      case MeasurementUnit.teaspoon:
+        return _volumeToGrams(ingredient, ingredient.amount * 5);
+    }
+  }
+
+  double _volumeToGrams(
+    ExistingRecipeIngredientInput ingredient,
+    double milliliters,
+  ) {
+    final density = switch (ingredient.category) {
+      VolumeIngredientCategory.flour => 125 / 240,
+      VolumeIngredientCategory.liquid => 1.0,
+      VolumeIngredientCategory.sugar => 200 / 240,
+      VolumeIngredientCategory.other =>
+        ingredient.customDensityGramsPerMilliliter,
+    };
+    if (density == null || !density.isFinite || density <= 0) {
+      throw CalculatorDomainException(
+        CalculatorErrorCode.missingVolumeDensity,
+        'Falta una densidad válida para medir por volumen "${ingredient.name}".',
+      );
+    }
+    return milliliters * density;
+  }
+
+  double _fromGrams(double grams, OutputMassUnit unit) => switch (unit) {
+    OutputMassUnit.gram => grams,
+    OutputMassUnit.kilogram => grams / 1000,
+    OutputMassUnit.pound => grams / _massPoundsToGrams,
+    OutputMassUnit.ounce => grams / _massOuncesToGrams,
+  };
+
+  bool _isLikelyBaseFlour(String name) {
+    final normalized = _normalizeLexicalText(name);
+    const excluded = {'levadura', 'polvo', 'azucar', 'mantequilla'};
+    if (normalized.any(excluded.contains)) return false;
+    const flourTerms = {
+      'harina',
+      'flour',
+      'centeno',
+      'integral',
+      'espelta',
+      'semola',
+      '000',
+      '0000',
+      'fuerza',
+    };
+    return normalized.any(flourTerms.contains);
+  }
+}
+
+Set<String> _normalizeLexicalText(String value) {
+  var normalized = value.toLowerCase();
+  const substitutions = {
+    'á': 'a',
+    'é': 'e',
+    'í': 'i',
+    'ó': 'o',
+    'ú': 'u',
+    'ü': 'u',
+    'ñ': 'n',
+  };
+  for (final substitution in substitutions.entries) {
+    normalized = normalized.replaceAll(substitution.key, substitution.value);
+  }
+  return normalized
+      .split(RegExp(r'[^a-z0-9]+'))
+      .where((word) => word.isNotEmpty)
+      .toSet();
+}
+
+double _grams(double flourGrams, double percent) => flourGrams * percent / 100;
+
+void _requirePositiveFinite(double value, String label) {
+  if (!value.isFinite || value <= 0) {
+    throw CalculatorDomainException(
+      CalculatorErrorCode.invalidInput,
+      '$label debe ser un valor finito mayor que 0.',
+    );
+  }
+}
+
+void _requireNonNegativeFinite(double value, String label) {
+  if (!value.isFinite || value < 0) {
+    throw CalculatorDomainException(
+      CalculatorErrorCode.invalidInput,
+      '$label debe ser un valor finito igual o mayor que 0.',
+    );
+  }
+}
+
+double _requireOptionalRange(
+  double? value,
+  double minimum,
+  double maximum,
+  String label,
+) {
+  if (value == null) {
+    throw CalculatorDomainException(
+      CalculatorErrorCode.invalidInput,
+      'Indica el porcentaje de $label.',
+    );
+  }
+  return _requireRange(value, minimum, maximum, label);
+}
+
+double _requireRange(
+  double value,
+  double minimum,
+  double maximum,
+  String label,
+) {
+  if (!value.isFinite || value < minimum || value > maximum) {
+    throw CalculatorDomainException(
+      CalculatorErrorCode.outsideAllowedRange,
+      '$label debe estar entre $minimum% y $maximum%.',
+    );
+  }
+  return value;
+}
