@@ -1,0 +1,132 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+import '../../features/account/presentation/account_page.dart';
+import '../../features/calculator/presentation/calculator_page.dart';
+import '../../features/library/presentation/collection_detail_page.dart';
+import '../../features/library/presentation/library_page.dart';
+import '../../features/library/presentation/recipe_detail_page.dart';
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final router = GoRouter(
+    initialLocation: '/calculator',
+    routes: [
+      GoRoute(path: '/', redirect: (context, state) => '/calculator'),
+      ShellRoute(
+        builder: (context, state, child) => AppNavigationShell(child: child),
+        routes: [
+          GoRoute(
+            path: '/calculator',
+            builder: (context, state) => const CalculatorPage(),
+          ),
+          GoRoute(
+            path: '/library',
+            builder: (context, state) => const LibraryPage(),
+          ),
+          GoRoute(
+            path: '/account',
+            builder: (context, state) => const AccountPage(),
+          ),
+          GoRoute(
+            path: '/collection/:id',
+            builder: (context, state) =>
+                CollectionDetailPage(collectionId: state.pathParameters['id']!),
+          ),
+          GoRoute(
+            path: '/recipe/:id',
+            builder: (context, state) =>
+                RecipeDetailPage(recipeId: state.pathParameters['id']!),
+          ),
+        ],
+      ),
+    ],
+  );
+  ref.onDispose(router.dispose);
+  return router;
+});
+
+class AppNavigationShell extends StatefulWidget {
+  const AppNavigationShell({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  State<AppNavigationShell> createState() => _AppNavigationShellState();
+}
+
+class _AppNavigationShellState extends State<AppNavigationShell> {
+  String? _currentPath;
+  bool? _screenShouldStayAwake;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final path = GoRouterState.of(context).uri.path;
+    if (_currentPath == path) return;
+    _currentPath = path;
+    final shouldStayAwake =
+        path == '/calculator' || path.startsWith('/recipe/');
+    if (_screenShouldStayAwake != shouldStayAwake) {
+      _screenShouldStayAwake = shouldStayAwake;
+      unawaited(WakelockPlus.toggle(enable: shouldStayAwake));
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(WakelockPlus.disable());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final path = GoRouterState.of(context).uri.path;
+    final selectedIndex = path == '/account'
+        ? 2
+        : path == '/library' ||
+              path.startsWith('/collection/') ||
+              path.startsWith('/recipe/')
+        ? 1
+        : 0;
+    return Scaffold(
+      body: widget.child,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedIndex,
+        onDestinationSelected: (index) {
+          switch (index) {
+            case 0:
+              context.go('/calculator');
+              break;
+            case 1:
+              context.go('/library');
+              break;
+            case 2:
+              context.go('/account');
+              break;
+          }
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.calculate_outlined),
+            selectedIcon: Icon(Icons.calculate),
+            label: 'Calculadora',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.menu_book_outlined),
+            selectedIcon: Icon(Icons.menu_book),
+            label: 'Librería',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Cuenta',
+          ),
+        ],
+      ),
+    );
+  }
+}
