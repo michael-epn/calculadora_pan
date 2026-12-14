@@ -298,166 +298,226 @@ class _RecipeEditPageState extends ConsumerState<RecipeEditPage> {
           body: Form(
             key: _formKey,
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
               children: [
-                TextFormField(
-                  controller: _titleController,
-                  decoration: const InputDecoration(labelText: 'Título *'),
-                  textCapitalization: TextCapitalization.sentences,
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'El título es obligatorio.'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  key: ValueKey(_collectionId),
-                  initialValue: _collectionId,
-                  decoration: const InputDecoration(labelText: 'Colección'),
-                  items: [
-                    const DropdownMenuItem(
-                      value: AppDatabase.allRecipesCollectionId,
-                      child: Text('Todas las recetas'),
-                    ),
-                    for (final collection in collections)
-                      if (collection.id != AppDatabase.allRecipesCollectionId)
-                        DropdownMenuItem(
-                          value: collection.id,
-                          child: Text(collection.name),
-                        ),
-                  ],
-                  onChanged: _saving
-                      ? null
-                      : (value) {
-                          if (value != null) {
-                            setState(() => _collectionId = value);
-                          }
-                        },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _notesController,
-                  decoration: const InputDecoration(
-                    labelText: 'Observaciones / procedimiento',
-                    alignLabelWithHint: true,
-                  ),
-                  minLines: 3,
-                  maxLines: 6,
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Ingredientes',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                for (var index = 0; index < _ingredientDrafts.length; index++)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          flex: 3,
-                          child: TextField(
-                            controller: _ingredientDrafts[index].name,
-                            decoration: const InputDecoration(
-                              labelText: 'Ingrediente',
-                            ),
-                          ),
+                        Text(
+                          'Información general',
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          flex: 2,
-                          child: TextField(
-                            controller: _ingredientDrafts[index].grams,
-                            decoration: const InputDecoration(
-                              labelText: 'Peso',
-                              suffixText: 'g',
-                            ),
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(
-                                RegExp(r'[0-9.,]'),
-                              ),
-                            ],
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _titleController,
+                          decoration: const InputDecoration(
+                            labelText: 'Título *',
                           ),
+                          textCapitalization: TextCapitalization.sentences,
+                          validator: (value) => (value ?? '').trim().isEmpty
+                              ? 'El título es obligatorio.'
+                              : null,
                         ),
-                        IconButton(
-                          tooltip: 'Quitar ingrediente',
-                          onPressed: () => setState(
-                            () => _ingredientDrafts.removeAt(index).dispose(),
+                        const SizedBox(height: 14),
+                        DropdownButtonFormField<String>(
+                          key: ValueKey(_collectionId),
+                          initialValue: _collectionId,
+                          decoration: const InputDecoration(
+                            labelText: 'Colección',
                           ),
-                          icon: const Icon(Icons.remove_circle_outline),
+                          items: [
+                            const DropdownMenuItem(
+                              value: AppDatabase.allRecipesCollectionId,
+                              child: Text('Todas las recetas'),
+                            ),
+                            for (final collection in collections)
+                              if (collection.id !=
+                                  AppDatabase.allRecipesCollectionId)
+                                DropdownMenuItem(
+                                  value: collection.id,
+                                  child: Text(collection.name),
+                                ),
+                          ],
+                          onChanged: _saving
+                              ? null
+                              : (value) {
+                                  if (value != null) {
+                                    setState(() => _collectionId = value);
+                                  }
+                                },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _notesController,
+                          decoration: const InputDecoration(
+                            labelText: 'Observaciones / procedimiento',
+                            alignLabelWithHint: true,
+                          ),
+                          minLines: 3,
+                          maxLines: 6,
                         ),
                       ],
                     ),
                   ),
-                OutlinedButton.icon(
-                  onPressed: () => setState(
-                    () => _ingredientDrafts.add(_IngredientDraft.empty()),
-                  ),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Agregar ingrediente'),
                 ),
                 const SizedBox(height: 20),
-                Text(
-                  'Fotografía',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: _photoPreview(recipe),
-                ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _processingPhoto || _saving
-                          ? null
-                          : () => _pickPhoto(ImageSource.camera),
-                      icon: const Icon(Icons.camera_alt_outlined),
-                      label: const Text('Cámara'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Ingredientes',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 8),
+                        for (
+                          var index = 0;
+                          index < _ingredientDrafts.length;
+                          index++
+                        )
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  flex: 3,
+                                  child: TextField(
+                                    controller: _ingredientDrafts[index].name,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Ingrediente',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  flex: 2,
+                                  child: TextField(
+                                    controller: _ingredientDrafts[index].grams,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Peso',
+                                      suffixText: 'g',
+                                    ),
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                          decimal: true,
+                                        ),
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.allow(
+                                        RegExp(r'[0-9.,]'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Quitar ingrediente',
+                                  onPressed: () => setState(
+                                    () => _ingredientDrafts
+                                        .removeAt(index)
+                                        .dispose(),
+                                  ),
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                ),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 14),
+                        OutlinedButton.icon(
+                          onPressed: () => setState(
+                            () =>
+                                _ingredientDrafts.add(_IngredientDraft.empty()),
+                          ),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Agregar ingrediente'),
+                        ),
+                      ],
                     ),
-                    OutlinedButton.icon(
-                      onPressed: _processingPhoto || _saving
-                          ? null
-                          : () => _pickPhoto(ImageSource.gallery),
-                      icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text('Galería'),
-                    ),
-                    if (!_removePhoto &&
-                        (_newPhoto != null ||
-                            recipe.photoUrl != null ||
-                            recipe.localPhotoPath != null))
-                      TextButton.icon(
-                        onPressed: _saving
-                            ? null
-                            : () => setState(() {
-                                _newPhoto = null;
-                                _removePhoto = true;
-                              }),
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('Eliminar foto'),
-                      ),
-                    if (_removePhoto)
-                      TextButton(
-                        onPressed: () => setState(() => _removePhoto = false),
-                        child: const Text('Deshacer'),
-                      ),
-                  ],
+                  ),
                 ),
-                if (_processingPhoto) ...[
-                  const LinearProgressIndicator(),
-                  const SizedBox(height: 4),
-                  const Text('Comprimiendo fotografía…'),
-                ],
+                const SizedBox(height: 20),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Fotografía',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: _photoPreview(recipe),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _processingPhoto || _saving
+                                  ? null
+                                  : () => _pickPhoto(ImageSource.camera),
+                              icon: const Icon(Icons.camera_alt_outlined),
+                              label: const Text('Cámara'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _processingPhoto || _saving
+                                  ? null
+                                  : () => _pickPhoto(ImageSource.gallery),
+                              icon: const Icon(Icons.photo_library_outlined),
+                              label: const Text('Galería'),
+                            ),
+                            if (!_removePhoto &&
+                                (_newPhoto != null ||
+                                    recipe.photoUrl != null ||
+                                    recipe.localPhotoPath != null))
+                              TextButton.icon(
+                                onPressed: _saving
+                                    ? null
+                                    : () => setState(() {
+                                        _newPhoto = null;
+                                        _removePhoto = true;
+                                      }),
+                                icon: const Icon(Icons.delete_outline),
+                                label: const Text('Eliminar foto'),
+                              ),
+                            if (_removePhoto)
+                              TextButton(
+                                onPressed: () =>
+                                    setState(() => _removePhoto = false),
+                                child: const Text('Deshacer'),
+                              ),
+                          ],
+                        ),
+                        if (_processingPhoto) ...[
+                          const SizedBox(height: 12),
+                          const LinearProgressIndicator(),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Comprimiendo fotografía…',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _saving || _processingPhoto
-                      ? null
-                      : () => _save(recipe),
-                  child: Text(_saving ? 'Guardando…' : 'Guardar cambios'),
+                SizedBox(
+                  height: 52,
+                  child: FilledButton(
+                    onPressed: _saving || _processingPhoto
+                        ? null
+                        : () => _save(recipe),
+                    child: Text(_saving ? 'Guardando…' : 'Guardar cambios'),
+                  ),
                 ),
               ],
             ),

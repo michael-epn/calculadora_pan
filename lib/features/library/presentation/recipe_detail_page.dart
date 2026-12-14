@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/database/sync_status.dart';
 import '../../../core/providers.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../calculator/domain/calculator_engine.dart';
 import '../../account/domain/user_profile.dart';
 import '../domain/recipe.dart';
@@ -428,81 +429,141 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
         ? 0.0
         : recipe.totalMassGrams - pieceCount! * value;
 
+    final colors = AppTheme.colorsOf(context);
+    final textTheme = Theme.of(context).textTheme;
+
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
       children: [
-        if (recipe.localPhotoPath != null || recipe.photoUrl != null)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
+        if (recipe.localPhotoPath != null || recipe.photoUrl != null) ...[
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colors.border),
+            ),
+            clipBehavior: Clip.antiAlias,
             child: SizedBox(height: 240, child: _buildDetailImage(recipe)),
           ),
-        const SizedBox(height: 16),
-        Text(recipe.title, style: Theme.of(context).textTheme.headlineSmall),
-        if (recipe.locationName != null ||
-            (recipe.latitude != null && recipe.longitude != null))
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.place_outlined),
-            title: Text(
-              recipe.locationName ?? '${recipe.latitude}, ${recipe.longitude}',
-            ),
-          ),
-        if (recipe.notes != null && recipe.notes!.trim().isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text('Observaciones', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text(recipe.notes!),
+          const SizedBox(height: 20),
         ],
-        const SizedBox(height: 20),
-        Text('Ingredientes', style: Theme.of(context).textTheme.titleLarge),
-        if (baseFlourGrams == 0)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: Text(
-              'Sin harina base identificada; porcentajes no disponibles.',
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(recipe.title, style: textTheme.headlineSmall),
+                if (recipe.locationName != null ||
+                    (recipe.latitude != null && recipe.longitude != null)) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.place_outlined,
+                        size: 18,
+                        color: colors.textSecondary,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          recipe.locationName ??
+                              '${recipe.latitude}, ${recipe.longitude}',
+                          style: textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (recipe.notes != null && recipe.notes!.trim().isNotEmpty) ...[
+                  const Divider(),
+                  Text('Observaciones', style: textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  Text(
+                    recipe.notes!,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-        for (final ingredient in recipe.ingredientsList)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(ingredient.name),
-            subtitle:
-                ingredient.originalAmount != null &&
-                    ingredient.originalUnit != null
-                ? Text(
-                    'Ingresado: ${_format(ingredient.originalAmount!)} '
-                    '${ingredient.originalUnit}',
-                  )
-                : null,
-            trailing: Text(
-              '${ingredient.grams.toStringAsFixed(1)} g'
-              '${baseFlourGrams > 0 ? ' · ${((ingredient.grams / baseFlourGrams) * 100).toStringAsFixed(1)}%' : ''}',
-            ),
-          ),
-        if (recipe.prefermentData case final preferment?) ...[
-          const Divider(height: 28),
-          Text(
-            'Pre-fermento: ${preferment.name}',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          Text(
-            'Hidratación: ${preferment.hydrationPercent.toStringAsFixed(1)}%',
-          ),
-          for (final ingredient in preferment.ingredientsList)
-            ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(ingredient.name),
-              trailing: Text('${ingredient.grams.toStringAsFixed(1)} g'),
-            ),
-        ],
-        const Divider(height: 28),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Masa total'),
-          trailing: Text('${recipe.totalMassGrams.toStringAsFixed(1)} g'),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 20),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Ingredientes', style: textTheme.titleLarge),
+                if (baseFlourGrams == 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Sin harina base identificada; porcentajes no disponibles.',
+                      style: textTheme.bodySmall,
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                for (final ingredient in recipe.ingredientsList)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(ingredient.name, style: textTheme.titleSmall),
+                    subtitle:
+                        ingredient.originalAmount != null &&
+                            ingredient.originalUnit != null
+                        ? Text(
+                            'Ingresado: ${_format(ingredient.originalAmount!)} '
+                            '${ingredient.originalUnit}',
+                            style: textTheme.bodySmall,
+                          )
+                        : null,
+                    trailing: Text(
+                      '${ingredient.grams.toStringAsFixed(1)} g'
+                      '${baseFlourGrams > 0 ? ' · ${((ingredient.grams / baseFlourGrams) * 100).toStringAsFixed(1)}%' : ''}',
+                      style: AppTheme.tabularNumber(textTheme.labelLarge),
+                    ),
+                  ),
+                if (recipe.prefermentData case final preferment?) ...[
+                  const Divider(),
+                  Text(
+                    'Pre-fermento: ${preferment.name}',
+                    style: textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Hidratación: ${preferment.hydrationPercent.toStringAsFixed(1)}%',
+                    style: textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 4),
+                  for (final ingredient in preferment.ingredientsList)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(ingredient.name),
+                      trailing: Text(
+                        '${ingredient.grams.toStringAsFixed(1)} g',
+                        style: AppTheme.tabularNumber(textTheme.bodyMedium),
+                      ),
+                    ),
+                ],
+                const Divider(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Masa total', style: textTheme.titleMedium),
+                    Text(
+                      '${recipe.totalMassGrams.toStringAsFixed(1)} g',
+                      style: AppTheme.tabularNumber(textTheme.titleLarge),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
         _buildPortioningPanel(
           recipe,
           pieceCount: validUnitCount || _portionMode == _PortionMode.byWeight
@@ -533,10 +594,17 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
   }
 
   Widget _networkDetailImage(String? url) {
+    final colors = AppTheme.colorsOf(context);
     if (url == null || url.isEmpty) {
-      return const ColoredBox(
-        color: Color(0xFFE9E2D6),
-        child: Center(child: Icon(Icons.bakery_dining_outlined, size: 48)),
+      return ColoredBox(
+        color: colors.softWash,
+        child: Center(
+          child: Icon(
+            Icons.bakery_dining_outlined,
+            size: 48,
+            color: colors.primaryCrust,
+          ),
+        ),
       );
     }
     return CachedNetworkImage(
@@ -556,7 +624,7 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
     required double? remainder,
   }) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

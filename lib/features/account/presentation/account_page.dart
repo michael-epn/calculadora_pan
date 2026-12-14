@@ -658,284 +658,348 @@ class _AccountPageState extends ConsumerState<AccountPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: [
           if (currentUser == null) ...[
-            const Card(
+            Card(
               child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  'Estás usando la aplicación como invitado. Tus datos se '
-                  'guardan localmente y no requieren conexión.',
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Modo invitado',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Estás usando la aplicación como invitado. Tus datos se '
+                      'guardan localmente y no requieren conexión.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => context.push('/auth/sign-in'),
+                      child: const Text('Iniciar sesión'),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      onPressed: () => context.push('/auth/sign-up'),
+                      child: const Text('Crear cuenta'),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: () => context.push('/auth/sign-in'),
-              child: const Text('Iniciar sesión'),
-            ),
-            OutlinedButton(
-              onPressed: () => context.push('/auth/sign-up'),
-              child: const Text('Crear cuenta'),
             ),
             const SizedBox(height: 20),
           ] else ...[
-            Text(
-              'Sesión iniciada: ${currentUser.email ?? currentUser.displayName ?? currentUser.uid}',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 16),
-          ],
-          Text('Perfil', style: Theme.of(context).textTheme.titleLarge),
-          if (profileState.hasError)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text('No se pudo cargar el perfil: ${profileState.error}'),
-            ),
-          const SizedBox(height: 12),
-          Center(
-            child: Column(
-              children: [
-                CircleAvatar(
-                  radius: 48,
-                  backgroundImage: image,
-                  child: image == null
-                      ? Text(initial, style: const TextStyle(fontSize: 32))
-                      : null,
-                ),
-                const SizedBox(height: 4),
-                Wrap(
-                  alignment: WrapAlignment.center,
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
                   children: [
-                    TextButton.icon(
-                      onPressed: _processingPhoto || _saving
-                          ? null
-                          : _pickPhoto,
-                      icon: const Icon(Icons.add_a_photo_outlined),
-                      label: Text(
-                        _processingPhoto ? 'Comprimiendo…' : 'Cambiar foto',
+                    const Icon(Icons.verified_user_outlined),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Sesión iniciada: ${currentUser.email ?? currentUser.displayName ?? currentUser.uid}',
+                        style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ),
-                    if (profile?.photoUrl != null ||
-                        profile?.localPhotoPath != null ||
-                        _newPhoto != null)
-                      TextButton(
-                        onPressed: _saving
-                            ? null
-                            : () => setState(() {
-                                _newPhoto = null;
-                                _removePhoto = true;
-                              }),
-                        child: const Text('Quitar foto'),
-                      ),
                   ],
                 ),
-                const Text('La foto se comprime antes de guardarse y subirse.'),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Form(
-            key: _formKey,
-            child: Column(
-              children: [
-                TextFormField(
-                  controller: _nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre y apellido',
-                  ),
-                  textCapitalization: TextCapitalization.words,
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Ingresa tu nombre y apellido.'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _phoneController,
-                  decoration: const InputDecoration(labelText: 'Teléfono'),
-                  keyboardType: TextInputType.phone,
-                  validator: _validatePhone,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _bakeryController,
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre de la panadería (opcional)',
-                  ),
-                  textCapitalization: TextCapitalization.words,
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: FilledButton(
-                    onPressed: _saving || _processingPhoto
-                        ? null
-                        : () => _saveProfile(profile),
-                    child: Text(_saving ? 'Guardando…' : 'Guardar perfil'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 28),
-          Text('Apariencia', style: Theme.of(context).textTheme.titleLarge),
-          DropdownButtonFormField<ThemeMode>(
-            initialValue: selectedTheme,
-            decoration: const InputDecoration(labelText: 'Tema'),
-            items: const [
-              DropdownMenuItem(value: ThemeMode.system, child: Text('Sistema')),
-              DropdownMenuItem(value: ThemeMode.light, child: Text('Claro')),
-              DropdownMenuItem(value: ThemeMode.dark, child: Text('Oscuro')),
-            ],
-            onChanged: (mode) {
-              if (mode != null) {
-                ref.read(themeModeProvider.notifier).setThemeMode(mode);
-              }
-            },
-          ),
-          const SizedBox(height: 28),
-          Text(
-            'Respaldo portátil',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Exporta o restaura el perfil, las colecciones y las recetas, '
-            'incluso sin conexión.',
-          ),
-          if (_backupBusy) ...[
-            const SizedBox(height: 12),
-            LinearProgressIndicator(value: _backupProgress),
-            if (_backupStatus != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(_backupStatus!),
               ),
+            ),
+            const SizedBox(height: 20),
           ],
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              onPressed: _backupBusy ? null : _savePortableBackup,
-              icon: const Icon(Icons.save_alt),
-              label: const Text('Exportar Backup (.zip)'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              onPressed: _backupBusy ? null : _sharePortableBackup,
-              icon: const Icon(Icons.share_outlined),
-              label: const Text('Compartir archivo ZIP'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              onPressed: _backupBusy ? null : _importPortableBackup,
-              icon: const Icon(Icons.archive_outlined),
-              label: const Text('Importar respaldo (.zip)'),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Respaldo en Google Drive',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: FilledButton.tonalIcon(
-              onPressed: _backupBusy ? null : _uploadBackupToDrive,
-              icon: const Icon(Icons.cloud_upload_outlined),
-              label: const Text('Subir respaldo a Google Drive'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: FilledButton.tonalIcon(
-              onPressed: _backupBusy ? null : _restoreBackupFromDrive,
-              icon: const Icon(Icons.cloud_download_outlined),
-              label: const Text('Restaurar desde Google Drive'),
-            ),
-          ),
-          const SizedBox(height: 28),
-          Text(
-            'Privacidad y permisos',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          const Card(
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(16),
+              padding: const EdgeInsets.all(20),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Perfil',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    if (profileState.hasError)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'No se pudo cargar el perfil: ${profileState.error}',
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: Column(
+                        children: [
+                          CircleAvatar(
+                            radius: 48,
+                            backgroundImage: image,
+                            child: image == null
+                                ? Text(
+                                    initial,
+                                    style: const TextStyle(fontSize: 32),
+                                  )
+                                : null,
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            children: [
+                              TextButton.icon(
+                                onPressed: _processingPhoto || _saving
+                                    ? null
+                                    : _pickPhoto,
+                                icon: const Icon(Icons.add_a_photo_outlined),
+                                label: Text(
+                                  _processingPhoto
+                                      ? 'Comprimiendo…'
+                                      : 'Cambiar foto',
+                                ),
+                              ),
+                              if (profile?.photoUrl != null ||
+                                  profile?.localPhotoPath != null ||
+                                  _newPhoto != null)
+                                TextButton(
+                                  onPressed: _saving
+                                      ? null
+                                      : () => setState(() {
+                                          _newPhoto = null;
+                                          _removePhoto = true;
+                                        }),
+                                  child: const Text('Quitar foto'),
+                                ),
+                            ],
+                          ),
+                          Text(
+                            'La foto se comprime antes de guardarse y subirse.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _nameController,
+                      decoration: const InputDecoration(
+                        labelText: 'Nombre y apellido',
+                      ),
+                      textCapitalization: TextCapitalization.words,
+                      validator: (value) => (value ?? '').trim().isEmpty
+                          ? 'Ingresa tu nombre y apellido.'
+                          : null,
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _phoneController,
+                      decoration: const InputDecoration(labelText: 'Teléfono'),
+                      keyboardType: TextInputType.phone,
+                      validator: _validatePhone,
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _bakeryController,
+                      decoration: const InputDecoration(
+                        labelText: 'Nombre de la panadería (opcional)',
+                      ),
+                      textCapitalization: TextCapitalization.words,
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      height: 50,
+                      child: FilledButton(
+                        onPressed: _saving || _processingPhoto
+                            ? null
+                            : () => _saveProfile(profile),
+                        child: Text(_saving ? 'Guardando…' : 'Guardar perfil'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Número de celular',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                    'Apariencia',
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Se solicita para completar tu perfil y solo se incluye '
-                    'como crédito al compartir si activas esa opción.',
-                  ),
-                  SizedBox(height: 16),
-                  Text(
-                    'Ubicación GPS',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Es opcional y se usa para etiquetar recetas. Puedes '
-                    'denegar el permiso y guardar recetas sin ubicación.',
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<ThemeMode>(
+                    initialValue: selectedTheme,
+                    decoration: const InputDecoration(labelText: 'Tema'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: ThemeMode.system,
+                        child: Text('Sistema'),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemeMode.light,
+                        child: Text('Claro'),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemeMode.dark,
+                        child: Text('Oscuro'),
+                      ),
+                    ],
+                    onChanged: (mode) {
+                      if (mode != null) {
+                        ref.read(themeModeProvider.notifier).setThemeMode(mode);
+                      }
+                    },
                   ),
                 ],
               ),
             ),
           ),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: TextButton.icon(
-              onPressed: () => context.push('/privacy'),
-              icon: const Icon(Icons.privacy_tip_outlined),
-              label: const Text('Leer política de privacidad'),
+          const SizedBox(height: 20),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Respaldo portátil',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Exporta o restaura el perfil, las colecciones y las recetas, '
+                    'incluso sin conexión.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  if (_backupBusy) ...[
+                    const SizedBox(height: 14),
+                    LinearProgressIndicator(value: _backupProgress),
+                    if (_backupStatus != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(_backupStatus!),
+                      ),
+                  ],
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: _backupBusy ? null : _savePortableBackup,
+                    icon: const Icon(Icons.save_alt),
+                    label: const Text('Exportar Backup (.zip)'),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _backupBusy ? null : _sharePortableBackup,
+                    icon: const Icon(Icons.share_outlined),
+                    label: const Text('Compartir archivo ZIP'),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _backupBusy ? null : _importPortableBackup,
+                    icon: const Icon(Icons.archive_outlined),
+                    label: const Text('Importar respaldo (.zip)'),
+                  ),
+                  const Divider(),
+                  Text(
+                    'Respaldo en Google Drive',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.tonalIcon(
+                    onPressed: _backupBusy ? null : _uploadBackupToDrive,
+                    icon: const Icon(Icons.cloud_upload_outlined),
+                    label: const Text('Subir respaldo a Google Drive'),
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.tonalIcon(
+                    onPressed: _backupBusy ? null : _restoreBackupFromDrive,
+                    icon: const Icon(Icons.cloud_download_outlined),
+                    label: const Text('Restaurar desde Google Drive'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Privacidad y permisos',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Número de celular',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Se solicita para completar tu perfil y solo se incluye '
+                    'como crédito al compartir si activas esa opción.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Ubicación GPS',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Es opcional y se usa para etiquetar recetas. Puedes '
+                    'denegar el permiso y guardar recetas sin ubicación.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton.icon(
+                    onPressed: () => context.push('/privacy'),
+                    icon: const Icon(Icons.privacy_tip_outlined),
+                    label: const Text('Leer política de privacidad'),
+                  ),
+                ],
+              ),
             ),
           ),
           if (currentUser != null) ...[
-            const SizedBox(height: 24),
-            Text(
-              'Eliminar cuenta',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'El borrado es permanente. Se requiere confirmar tu identidad '
-              'antes de eliminar los datos de la nube y del dispositivo.',
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error,
-                  foregroundColor: Theme.of(context).colorScheme.onError,
+            const SizedBox(height: 20),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Eliminar cuenta',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'El borrado es permanente. Se requiere confirmar tu identidad '
+                      'antes de eliminar los datos de la nube y del dispositivo.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Theme.of(context).colorScheme.error,
+                        foregroundColor: Theme.of(context).colorScheme.onError,
+                      ),
+                      onPressed: _saving || _backupBusy ? null : _deleteAccount,
+                      icon: const Icon(Icons.delete_forever_outlined),
+                      label: const Text('Eliminar cuenta'),
+                    ),
+                  ],
                 ),
-                onPressed: _saving || _backupBusy ? null : _deleteAccount,
-                icon: const Icon(Icons.delete_forever_outlined),
-                label: const Text('Eliminar cuenta'),
               ),
             ),
           ],

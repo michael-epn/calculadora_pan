@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../library/domain/recipe.dart';
 import '../domain/calculation_cache_item.dart';
 import '../domain/calculator_engine.dart';
@@ -859,7 +860,7 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
           children: [
             SegmentedButton<_CalculatorMode>(
               segments: const [
@@ -881,31 +882,49 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
               onSelectionChanged: (selection) =>
                   _editDraft(() => _mode = selection.first),
             ),
-            const SizedBox(height: 16),
-            if (_mode == _CalculatorMode.fromScratch)
-              _buildCreationForm()
-            else
-              _buildExistingRecipeForm(),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: KeyedSubtree(
+                key: ValueKey(_mode),
+                child: _mode == _CalculatorMode.fromScratch
+                    ? _buildCreationForm()
+                    : _buildExistingRecipeForm(),
+              ),
+            ),
+            const SizedBox(height: 20),
             if (_calculationError case final error?)
               _DomainErrorBanner(error: error),
             SizedBox(
               width: double.infinity,
+              height: 52,
               child: FilledButton.icon(
                 onPressed: _calculating ? null : () => _calculate(),
                 icon: _calculating
-                    ? const SizedBox.square(
+                    ? SizedBox.square(
                         dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Theme.of(context).colorScheme.onPrimary,
+                        ),
                       )
                     : const Icon(Icons.calculate_outlined),
                 label: Text(_calculating ? 'Calculando…' : 'Calcular'),
               ),
             ),
-            if (_activeCalculation case final calculation?) ...[
-              const SizedBox(height: 20),
-              _buildResultPanel(calculation),
-            ],
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              switchInCurve: Curves.easeOutCubic,
+              child: _activeCalculation == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      key: ValueKey(_activeCalculation!.cacheItem.id),
+                      padding: const EdgeInsets.only(top: 24),
+                      child: _buildResultPanel(_activeCalculation!),
+                    ),
+            ),
           ],
         ),
       ),
@@ -921,363 +940,443 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
       previewError = error;
     }
 
+    final colors = AppTheme.colorsOf(context);
+    final textTheme = Theme.of(context).textTheme;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Harina', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        _SliderNumberField(
-          label: 'Harina principal',
-          value: _mainFlourGrams,
-          min: 0.1,
-          max: 10000,
-          divisions: 1000,
-          decimals: 1,
-          suffix: 'g',
-          onEditing: () => _editDraft(() {}),
-          onChanged: (value) => _editDraft(() => _mainFlourGrams = value),
-        ),
-        TextField(
-          controller: _mainFlourNameController,
-          decoration: const InputDecoration(
-            labelText: 'Nombre de harina principal',
-          ),
-          onChanged: (_) => _editDraft(() {}),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          key: ValueKey(_flourBlendRatio),
-          initialValue: _flourBlendRatio?.name ?? 'single',
-          decoration: const InputDecoration(labelText: 'Mezcla de harinas'),
-          items: const [
-            DropdownMenuItem(value: 'single', child: Text('Una harina (100%)')),
-            DropdownMenuItem(
-              value: 'primary70Secondary30',
-              child: Text('Dos harinas (70/30)'),
-            ),
-            DropdownMenuItem(
-              value: 'primary60Secondary40',
-              child: Text('Dos harinas (60/40)'),
-            ),
-          ],
-          onChanged: (value) => _editDraft(() {
-            _flourBlendRatio = value == null || value == 'single'
-                ? null
-                : FlourBlendRatio.values.byName(value);
-          }),
-        ),
-        if (_flourBlendRatio != null) ...[
-          const SizedBox(height: 12),
-          TextField(
-            controller: _secondaryFlourNameController,
-            decoration: const InputDecoration(
-              labelText: 'Nombre de harina secundaria',
-            ),
-            onChanged: (_) => _editDraft(() {}),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Harina secundaria calculada: '
-            '${preview?.secondaryFlourGrams.toStringAsFixed(1) ?? '—'} g',
-          ),
-        ],
-        const SizedBox(height: 20),
-        Text(
-          'Ingredientes panaderos',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 8),
-        _SliderNumberField(
-          label: 'Sal',
-          value: _saltPercent,
-          min: 1.5,
-          max: 2,
-          divisions: 10,
-          decimals: 2,
-          suffix: '%',
-          onEditing: () => _editDraft(() {}),
-          onChanged: (value) => _editDraft(() => _saltPercent = value),
-        ),
-        _SliderNumberField(
-          label: 'Azúcar',
-          value: _sugarPercent,
-          min: 8,
-          max: 15,
-          divisions: 70,
-          suffix: '%',
-          onEditing: () => _editDraft(() {}),
-          onChanged: (value) => _editDraft(() => _sugarPercent = value),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Grasas (combinables)',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
+        _SectionCard(
+          title: 'Harina y mezcla',
+          subtitle: 'Define la base del 100% en gramos',
           children: [
-            for (final fat in FatType.values)
-              FilterChip(
-                label: Text(_fatName(fat)),
-                selected: _selectedFats.contains(fat),
-                onSelected: (selected) => _editDraft(() {
-                  if (selected) {
-                    _selectedFats.add(fat);
-                    final maxAllowed = _maxAllowedForFat(fat);
-                    _fatPercents[fat] = (_fatPercents[fat] ?? 0)
-                        .clamp(0.0, maxAllowed)
-                        .toDouble();
-                  } else {
-                    _selectedFats.remove(fat);
-                    _fatPercents[fat] = 0;
-                  }
-                }),
+            _SliderNumberField(
+              label: 'Harina principal',
+              value: _mainFlourGrams,
+              min: 0.1,
+              max: 10000,
+              divisions: 1000,
+              decimals: 1,
+              suffix: 'g',
+              onEditing: () => _editDraft(() {}),
+              onChanged: (value) => _editDraft(() => _mainFlourGrams = value),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _mainFlourNameController,
+              decoration: const InputDecoration(
+                labelText: 'Nombre de harina principal',
               ),
-          ],
-        ),
-        for (final fat in FatType.values)
-          if (_selectedFats.contains(fat))
-            () {
-              final maxAllowed = _maxAllowedForFat(fat);
-              return _SliderNumberField(
-                label: _fatName(fat),
-                value: _fatPercents[fat],
-                min: 0,
-                max: 25,
-                maxAllowed: maxAllowed,
-                helperText: _selectedFats.length > 1
-                    ? 'Máximo disponible: ${_formatPercent(maxAllowed)}% '
-                          '(límite combinado: 25%)'
-                    : null,
-                divisions: 50,
-                suffix: '%',
-                onEditing: () => _editDraft(() {}),
-                onChanged: (value) => _editDraft(() {
-                  final limit = _maxAllowedForFat(fat);
-                  _fatPercents[fat] = value.clamp(0.0, limit).toDouble();
-                }),
-              );
-            }(),
-        Builder(
-          builder: (context) {
-            final totalFat = _totalFatPercent();
-            final remainingFat = (25.0 - totalFat).clamp(0.0, 25.0).toDouble();
-            final belowMin = totalFat < 10 - 1e-9;
-            final aboveMax = totalFat > 25 + 1e-9;
-            final errorColor = Theme.of(context).colorScheme.error;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Grasa total: ${_formatPercent(totalFat)}% '
-                  '(rango permitido: 10–25% · disponible: '
-                  '${_formatPercent(remainingFat)}%)',
-                  style: aboveMax ? TextStyle(color: errorColor) : null,
+              onChanged: (_) => _editDraft(() {}),
+            ),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              key: ValueKey(_flourBlendRatio),
+              initialValue: _flourBlendRatio?.name ?? 'single',
+              decoration: const InputDecoration(labelText: 'Mezcla de harinas'),
+              items: const [
+                DropdownMenuItem(
+                  value: 'single',
+                  child: Text('Una harina (100%)'),
                 ),
-                if (belowMin)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      _selectedFats.isEmpty
-                          ? 'Selecciona al menos una grasa hasta sumar entre 10% y 25%.'
-                          : 'Falta ${_formatPercent(10 - totalFat)}% para alcanzar el mínimo de 10%.',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: errorColor),
-                    ),
-                  ),
-                if (aboveMax)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      'La suma de grasas no puede superar el 25%.',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: errorColor),
-                    ),
-                  ),
+                DropdownMenuItem(
+                  value: 'primary70Secondary30',
+                  child: Text('Dos harinas (70/30)'),
+                ),
+                DropdownMenuItem(
+                  value: 'primary60Secondary40',
+                  child: Text('Dos harinas (60/40)'),
+                ),
               ],
-            );
-          },
-        ),
-        if (_selectedFats.isNotEmpty)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Propiedades de las grasas',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  for (final fat in FatType.values)
-                    if (_selectedFats.contains(fat))
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          '${_fatName(fat)}: '
-                          '${fatAttributeMatrix[fat]!.flavor} | '
-                          '${fatAttributeMatrix[fat]!.moisture} | '
-                          '${fatAttributeMatrix[fat]!.emulsion}',
-                        ),
-                      ),
-                ],
-              ),
+              onChanged: (value) => _editDraft(() {
+                _flourBlendRatio = value == null || value == 'single'
+                    ? null
+                    : FlourBlendRatio.values.byName(value);
+              }),
             ),
-          ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Agregar huevo'),
-          value: _eggsEnabled,
-          onChanged: (enabled) => _editDraft(() => _eggsEnabled = enabled),
-        ),
-        if (_eggsEnabled)
-          _SliderNumberField(
-            label: 'Huevo',
-            value: _eggsPercent,
-            min: 10,
-            max: 20,
-            divisions: 100,
-            suffix: '%',
-            onEditing: () => _editDraft(() {}),
-            onChanged: (value) => _editDraft(() => _eggsPercent = value),
-          ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Agregar leche'),
-          value: _milkEnabled,
-          onChanged: (enabled) => _editDraft(() => _milkEnabled = enabled),
-        ),
-        if (_milkEnabled)
-          _SliderNumberField(
-            label: 'Leche',
-            value: _milkPercent,
-            min: 10,
-            max: 20,
-            divisions: 100,
-            suffix: '%',
-            onEditing: () => _editDraft(() {}),
-            onChanged: (value) => _editDraft(() => _milkPercent = value),
-          ),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          title: const Text('Pre-fermento'),
-          subtitle: Text(
-            _preFermentEnabled ? _preFermentLabel(_preFermentType) : 'Opcional',
-          ),
-          children: [
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Usar pre-fermento'),
-              value: _preFermentEnabled,
-              onChanged: (enabled) =>
-                  _editDraft(() => _preFermentEnabled = enabled),
-            ),
-            if (_preFermentEnabled) ...[
-              DropdownButtonFormField<PreFermentType>(
-                initialValue: _preFermentType,
-                decoration: const InputDecoration(labelText: 'Tipo'),
-                items: [
-                  for (final type in PreFermentType.values)
-                    DropdownMenuItem(
-                      value: type,
-                      child: Text(_preFermentLabel(type)),
-                    ),
-                ],
-                onChanged: (type) {
-                  if (type == null) return;
-                  _editDraft(() {
-                    _preFermentType = type;
-                    _preFermentHydrationPercent = switch (type) {
-                      PreFermentType.sponge => 65,
-                      PreFermentType.biga => 50,
-                      PreFermentType.poolish => 100,
-                    };
-                  });
-                },
+            if (_flourBlendRatio != null) ...[
+              const SizedBox(height: 16),
+              TextField(
+                controller: _secondaryFlourNameController,
+                decoration: const InputDecoration(
+                  labelText: 'Nombre de harina secundaria',
+                ),
+                onChanged: (_) => _editDraft(() {}),
               ),
               const SizedBox(height: 12),
-              _SliderNumberField(
-                label: 'Harina del pre-fermento',
-                value: _preFermentFlourGrams,
-                min: 0.1,
-                max: 5000,
-                divisions: 500,
-                decimals: 1,
-                suffix: 'g',
-                onEditing: () => _editDraft(() {}),
-                onChanged: (value) =>
-                    _editDraft(() => _preFermentFlourGrams = value),
-              ),
-              if (_preFermentType == PreFermentType.sponge)
-                _SliderNumberField(
-                  label: 'Hidratación (masa esponja)',
-                  value: _preFermentHydrationPercent,
-                  min: 60,
-                  max: 70,
-                  divisions: 100,
-                  suffix: '%',
-                  onEditing: () => _editDraft(() {}),
-                  onChanged: (value) =>
-                      _editDraft(() => _preFermentHydrationPercent = value),
-                )
-              else
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Hidratación fija'),
-                  trailing: Text(
-                    '${_preFermentType == PreFermentType.biga ? 50 : 100}%',
-                  ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
                 ),
-              _SliderNumberField(
-                label: 'Levadura del pre-fermento',
-                value: _preFermentYeastPercent,
-                min: 0.5,
-                max: 6,
-                divisions: 110,
-                suffix: '%',
-                onEditing: () => _editDraft(() {}),
-                onChanged: (value) =>
-                    _editDraft(() => _preFermentYeastPercent = value),
+                decoration: BoxDecoration(
+                  color: colors.softWash,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Harina secundaria calculada',
+                      style: textTheme.bodySmall,
+                    ),
+                    Text(
+                      '${preview?.secondaryFlourGrams.toStringAsFixed(1) ?? '—'} g',
+                      style: AppTheme.tabularNumber(textTheme.titleSmall),
+                    ),
+                  ],
+                ),
               ),
             ],
           ],
         ),
-        if (!_preFermentEnabled)
-          _SliderNumberField(
-            label: 'Levadura del amasijo',
-            value: _doughYeastPercent,
-            min: 3,
-            max: 5,
-            divisions: 20,
-            suffix: '%',
-            onEditing: () => _editDraft(() {}),
-            onChanged: (value) => _editDraft(() => _doughYeastPercent = value),
-          ),
-        const SizedBox(height: 8),
-        TextFormField(
-          key: ValueKey(
-            'water-${preview?.mainWaterGrams}-${previewError?.code}',
-          ),
-          initialValue: preview == null
-              ? ''
-              : '${preview.mainWaterGrams.toStringAsFixed(1)} g',
-          readOnly: true,
-          decoration: InputDecoration(
-            labelText: 'Agua principal calculada',
-            helperText: preview == null
-                ? 'Se calcula con los ingredientes y la hidratación del pre-fermento.'
-                : 'Hidratación principal ${preview.mainWaterPercent.toStringAsFixed(2)}%',
-            suffixIcon: const Icon(Icons.lock_outline),
-          ),
+        const SizedBox(height: 20),
+        _SectionCard(
+          title: 'Ingredientes panaderos',
+          subtitle: 'Porcentajes respecto a la harina principal',
+          children: [
+            _SliderNumberField(
+              label: 'Sal',
+              value: _saltPercent,
+              min: 1.5,
+              max: 2,
+              divisions: 10,
+              decimals: 2,
+              suffix: '%',
+              onEditing: () => _editDraft(() {}),
+              onChanged: (value) => _editDraft(() => _saltPercent = value),
+            ),
+            const SizedBox(height: 8),
+            _SliderNumberField(
+              label: 'Azúcar',
+              value: _sugarPercent,
+              min: 8,
+              max: 15,
+              divisions: 70,
+              suffix: '%',
+              onEditing: () => _editDraft(() {}),
+              onChanged: (value) => _editDraft(() => _sugarPercent = value),
+            ),
+            const Divider(),
+            Text('Grasas (combinables)', style: textTheme.titleMedium),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final fat in FatType.values)
+                  FilterChip(
+                    label: Text(_fatName(fat)),
+                    selected: _selectedFats.contains(fat),
+                    onSelected: (selected) => _editDraft(() {
+                      if (selected) {
+                        _selectedFats.add(fat);
+                        final maxAllowed = _maxAllowedForFat(fat);
+                        _fatPercents[fat] = (_fatPercents[fat] ?? 0)
+                            .clamp(0.0, maxAllowed)
+                            .toDouble();
+                      } else {
+                        _selectedFats.remove(fat);
+                        _fatPercents[fat] = 0;
+                      }
+                    }),
+                  ),
+              ],
+            ),
+            if (_selectedFats.isNotEmpty) const SizedBox(height: 16),
+            for (final fat in FatType.values)
+              if (_selectedFats.contains(fat))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: () {
+                    final maxAllowed = _maxAllowedForFat(fat);
+                    return _SliderNumberField(
+                      label: _fatName(fat),
+                      value: _fatPercents[fat],
+                      min: 0,
+                      max: 25,
+                      maxAllowed: maxAllowed,
+                      helperText: _selectedFats.length > 1
+                          ? 'Máximo disponible: ${_formatPercent(maxAllowed)}% '
+                                '(límite combinado: 25%)'
+                          : null,
+                      divisions: 50,
+                      suffix: '%',
+                      onEditing: () => _editDraft(() {}),
+                      onChanged: (value) => _editDraft(() {
+                        final limit = _maxAllowedForFat(fat);
+                        _fatPercents[fat] = value.clamp(0.0, limit).toDouble();
+                      }),
+                    );
+                  }(),
+                ),
+            Builder(
+              builder: (context) {
+                final totalFat = _totalFatPercent();
+                final remainingFat = (25.0 - totalFat)
+                    .clamp(0.0, 25.0)
+                    .toDouble();
+                final belowMin = totalFat < 10 - 1e-9;
+                final aboveMax = totalFat > 25 + 1e-9;
+                final errorColor = Theme.of(context).colorScheme.error;
+                return Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colors.softWash,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: (belowMin || aboveMax)
+                          ? errorColor.withValues(alpha: 0.45)
+                          : colors.border,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Grasa total: ${_formatPercent(totalFat)}% '
+                        '(rango permitido: 10–25% · disponible: '
+                        '${_formatPercent(remainingFat)}%)',
+                        style: AppTheme.tabularNumber(textTheme.labelMedium)
+                            .copyWith(color: aboveMax ? errorColor : null),
+                      ),
+                      if (belowMin)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            _selectedFats.isEmpty
+                                ? 'Selecciona al menos una grasa hasta sumar entre 10% y 25%.'
+                                : 'Falta ${_formatPercent(10 - totalFat)}% para alcanzar el mínimo de 10%.',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: errorColor,
+                            ),
+                          ),
+                        ),
+                      if (aboveMax)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            'La suma de grasas no puede superar el 25%.',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: errorColor,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            if (_selectedFats.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: colors.background,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Propiedades de las grasas', style: textTheme.titleSmall),
+                    const SizedBox(height: 4),
+                    for (final fat in FatType.values)
+                      if (_selectedFats.contains(fat))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            '${_fatName(fat)}: '
+                            '${fatAttributeMatrix[fat]!.flavor} | '
+                            '${fatAttributeMatrix[fat]!.moisture} | '
+                            '${fatAttributeMatrix[fat]!.emulsion}',
+                            style: textTheme.bodySmall,
+                          ),
+                        ),
+                  ],
+                ),
+              ),
+            ],
+          ],
         ),
-        if (previewError?.code == CalculatorErrorCode.negativeMainWater)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: _DomainErrorBanner(error: previewError!),
-          ),
+        const SizedBox(height: 20),
+        _SectionCard(
+          title: 'Líquidos opcionales y fermentación',
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Agregar huevo'),
+              value: _eggsEnabled,
+              onChanged: (enabled) => _editDraft(() => _eggsEnabled = enabled),
+            ),
+            if (_eggsEnabled) ...[
+              const SizedBox(height: 8),
+              _SliderNumberField(
+                label: 'Huevo',
+                value: _eggsPercent,
+                min: 10,
+                max: 20,
+                divisions: 100,
+                suffix: '%',
+                onEditing: () => _editDraft(() {}),
+                onChanged: (value) => _editDraft(() => _eggsPercent = value),
+              ),
+            ],
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Agregar leche'),
+              value: _milkEnabled,
+              onChanged: (enabled) => _editDraft(() => _milkEnabled = enabled),
+            ),
+            if (_milkEnabled) ...[
+              const SizedBox(height: 8),
+              _SliderNumberField(
+                label: 'Leche',
+                value: _milkPercent,
+                min: 10,
+                max: 20,
+                divisions: 100,
+                suffix: '%',
+                onEditing: () => _editDraft(() {}),
+                onChanged: (value) => _editDraft(() => _milkPercent = value),
+              ),
+            ],
+            const Divider(),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              shape: const Border(),
+              collapsedShape: const Border(),
+              title: const Text('Pre-fermento'),
+              subtitle: Text(
+                _preFermentEnabled
+                    ? _preFermentLabel(_preFermentType)
+                    : 'Opcional',
+                style: textTheme.bodySmall,
+              ),
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Usar pre-fermento'),
+                  value: _preFermentEnabled,
+                  onChanged: (enabled) =>
+                      _editDraft(() => _preFermentEnabled = enabled),
+                ),
+                if (_preFermentEnabled) ...[
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<PreFermentType>(
+                    initialValue: _preFermentType,
+                    decoration: const InputDecoration(labelText: 'Tipo'),
+                    items: [
+                      for (final type in PreFermentType.values)
+                        DropdownMenuItem(
+                          value: type,
+                          child: Text(_preFermentLabel(type)),
+                        ),
+                    ],
+                    onChanged: (type) {
+                      if (type == null) return;
+                      _editDraft(() {
+                        _preFermentType = type;
+                        _preFermentHydrationPercent = switch (type) {
+                          PreFermentType.sponge => 65,
+                          PreFermentType.biga => 50,
+                          PreFermentType.poolish => 100,
+                        };
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  _SliderNumberField(
+                    label: 'Harina del pre-fermento',
+                    value: _preFermentFlourGrams,
+                    min: 0.1,
+                    max: 5000,
+                    divisions: 500,
+                    decimals: 1,
+                    suffix: 'g',
+                    onEditing: () => _editDraft(() {}),
+                    onChanged: (value) =>
+                        _editDraft(() => _preFermentFlourGrams = value),
+                  ),
+                  if (_preFermentType == PreFermentType.sponge)
+                    _SliderNumberField(
+                      label: 'Hidratación (masa esponja)',
+                      value: _preFermentHydrationPercent,
+                      min: 60,
+                      max: 70,
+                      divisions: 100,
+                      suffix: '%',
+                      onEditing: () => _editDraft(() {}),
+                      onChanged: (value) =>
+                          _editDraft(() => _preFermentHydrationPercent = value),
+                    )
+                  else
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Hidratación fija'),
+                      trailing: Text(
+                        '${_preFermentType == PreFermentType.biga ? 50 : 100}%',
+                        style: AppTheme.tabularNumber(textTheme.titleSmall),
+                      ),
+                    ),
+                  _SliderNumberField(
+                    label: 'Levadura del pre-fermento',
+                    value: _preFermentYeastPercent,
+                    min: 0.5,
+                    max: 6,
+                    divisions: 110,
+                    suffix: '%',
+                    onEditing: () => _editDraft(() {}),
+                    onChanged: (value) =>
+                        _editDraft(() => _preFermentYeastPercent = value),
+                  ),
+                ],
+              ],
+            ),
+            if (!_preFermentEnabled) ...[
+              const SizedBox(height: 8),
+              _SliderNumberField(
+                label: 'Levadura del amasijo',
+                value: _doughYeastPercent,
+                min: 3,
+                max: 5,
+                divisions: 20,
+                suffix: '%',
+                onEditing: () => _editDraft(() {}),
+                onChanged: (value) => _editDraft(() => _doughYeastPercent = value),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 20),
+        _SectionCard(
+          title: 'Hidratación calculada',
+          children: [
+            TextFormField(
+              key: ValueKey(
+                'water-${preview?.mainWaterGrams}-${previewError?.code}',
+              ),
+              initialValue: preview == null
+                  ? ''
+                  : '${preview.mainWaterGrams.toStringAsFixed(1)} g',
+              readOnly: true,
+              style: AppTheme.tabularNumber(textTheme.titleMedium),
+              decoration: InputDecoration(
+                labelText: 'Agua principal calculada',
+                helperText: preview == null
+                    ? 'Se calcula con los ingredientes y la hidratación del pre-fermento.'
+                    : 'Hidratación principal ${preview.mainWaterPercent.toStringAsFixed(2)}%',
+                suffixIcon: Icon(Icons.water_drop_outlined, color: colors.wheatGold),
+              ),
+            ),
+            if (previewError?.code == CalculatorErrorCode.negativeMainWater)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _DomainErrorBanner(error: previewError!),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -1286,29 +1385,47 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Ingredientes', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        if (_existingIngredients.isEmpty)
-          const Text(
-            'Agrega ingredientes para calcular sus porcentajes panaderos.',
-          ),
-        for (var index = 0; index < _existingIngredients.length; index++)
-          _buildExistingIngredientCard(index),
-        const SizedBox(height: 12),
-        _buildNewIngredientRow(),
-        const SizedBox(height: 16),
-        DropdownButtonFormField<OutputMassUnit>(
-          initialValue: _outputUnit,
-          decoration: const InputDecoration(labelText: 'Unidad de salida'),
-          items: [
-            for (final unit in OutputMassUnit.values)
-              DropdownMenuItem(value: unit, child: Text(unit.symbol)),
+        _SectionCard(
+          title: 'Ingredientes de la receta',
+          subtitle: 'Calcula porcentajes panaderos desde tus unidades habituales',
+          children: [
+            if (_existingIngredients.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  'Agrega ingredientes para calcular sus porcentajes panaderos.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            for (var index = 0; index < _existingIngredients.length; index++)
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: index == _existingIngredients.length - 1 ? 0 : 12,
+                ),
+                child: _buildExistingIngredientCard(index),
+              ),
           ],
-          onChanged: (unit) {
-            if (unit != null) {
-              _editDraft(() => _outputUnit = unit);
-            }
-          },
+        ),
+        const SizedBox(height: 20),
+        _buildNewIngredientRow(),
+        const SizedBox(height: 20),
+        _SectionCard(
+          title: 'Formato de salida',
+          children: [
+            DropdownButtonFormField<OutputMassUnit>(
+              initialValue: _outputUnit,
+              decoration: const InputDecoration(labelText: 'Unidad de salida'),
+              items: [
+                for (final unit in OutputMassUnit.values)
+                  DropdownMenuItem(value: unit, child: Text(unit.symbol)),
+              ],
+              onChanged: (unit) {
+                if (unit != null) {
+                  _editDraft(() => _outputUnit = unit);
+                }
+              },
+            ),
+          ],
         ),
       ],
     );
@@ -1324,55 +1441,58 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         : null;
     final autoBase = _engine.detectsBaseFlourName(item.name);
     final isBase = item.baseOverride ?? autoBase;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    item.name,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Quitar ingrediente',
-                  onPressed: () =>
-                      _editDraft(() => _existingIngredients.removeAt(index)),
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${_yieldText(item.amount)} ${item.unit.symbol}'
-                    '${rowResult == null ? '' : '  →  ${rowResult.weightGrams.toStringAsFixed(1)} g'}',
-                  ),
-                ),
-                FilterChip(
-                  label: const Text('Harina Base'),
-                  selected: isBase,
-                  onSelected: (selected) => _editDraft(
-                    () => _existingIngredients[index] = item.withBaseOverride(
-                      selected,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (rowResult != null)
-              Align(
-                alignment: Alignment.centerLeft,
+    final colors = AppTheme.colorsOf(context);
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(item.name, style: textTheme.titleMedium)),
+              IconButton(
+                tooltip: 'Quitar ingrediente',
+                onPressed: () =>
+                    _editDraft(() => _existingIngredients.removeAt(index)),
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
                 child: Text(
-                  '${rowResult.bakerPercent.toStringAsFixed(2)}% panadero',
+                  '${_yieldText(item.amount)} ${item.unit.symbol}'
+                  '${rowResult == null ? '' : '  →  ${rowResult.weightGrams.toStringAsFixed(1)} g'}',
+                  style: AppTheme.tabularNumber(textTheme.bodyMedium),
                 ),
               ),
+              FilterChip(
+                label: const Text('Harina Base'),
+                selected: isBase,
+                onSelected: (selected) => _editDraft(
+                  () => _existingIngredients[index] = item.withBaseOverride(
+                    selected,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (rowResult != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              '${rowResult.bakerPercent.toStringAsFixed(2)}% panadero',
+              style: AppTheme.tabularNumber(textTheme.bodySmall),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -1384,168 +1504,182 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     final needsCustomDensity =
         _isVolumeUnit(_newUnit) &&
         _newCategory == VolumeIngredientCategory.other;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Nuevo ingrediente',
-              style: Theme.of(context).textTheme.titleMedium,
+    return _SectionCard(
+      title: 'Nuevo ingrediente',
+      children: [
+        TextField(
+          controller: _newIngredientNameController,
+          decoration: const InputDecoration(labelText: 'Nombre'),
+          onChanged: (_) => _editDraft(() {}),
+        ),
+        if (name.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilterChip(
+              label: const Text('Harina Base'),
+              selected: isBase,
+              onSelected: (selected) =>
+                  _editDraft(() => _newBaseOverride = selected),
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _newIngredientNameController,
-              decoration: const InputDecoration(labelText: 'Nombre'),
-              onChanged: (_) => _editDraft(() {}),
+          ),
+        ],
+        const SizedBox(height: 12),
+        TextField(
+          controller: _newIngredientAmountController,
+          decoration: const InputDecoration(labelText: 'Cantidad'),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+          ],
+          onChanged: (_) => _editDraft(() {}),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<MeasurementUnit>(
+          initialValue: _newUnit,
+          decoration: const InputDecoration(labelText: 'Unidad original'),
+          items: [
+            for (final unit in MeasurementUnit.values)
+              DropdownMenuItem(value: unit, child: Text(unit.symbol)),
+          ],
+          onChanged: (unit) {
+            if (unit != null) _editDraft(() => _newUnit = unit);
+          },
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<VolumeIngredientCategory>(
+          initialValue: _newCategory,
+          decoration: const InputDecoration(labelText: 'Categoría de densidad'),
+          items: const [
+            DropdownMenuItem(
+              value: VolumeIngredientCategory.flour,
+              child: Text('Harina (125 g/taza)'),
             ),
-            if (name.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilterChip(
-                  label: const Text('Harina Base'),
-                  selected: isBase,
-                  onSelected: (selected) =>
-                      _editDraft(() => _newBaseOverride = selected),
-                ),
-              ),
-            ],
-            const SizedBox(height: 8),
-            TextField(
-              controller: _newIngredientAmountController,
-              decoration: const InputDecoration(labelText: 'Cantidad'),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-              ],
-              onChanged: (_) => _editDraft(() {}),
+            DropdownMenuItem(
+              value: VolumeIngredientCategory.liquid,
+              child: Text('Líquido (240 g/taza)'),
             ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<MeasurementUnit>(
-              initialValue: _newUnit,
-              decoration: const InputDecoration(labelText: 'Unidad original'),
-              items: [
-                for (final unit in MeasurementUnit.values)
-                  DropdownMenuItem(value: unit, child: Text(unit.symbol)),
-              ],
-              onChanged: (unit) {
-                if (unit != null) _editDraft(() => _newUnit = unit);
-              },
+            DropdownMenuItem(
+              value: VolumeIngredientCategory.sugar,
+              child: Text('Azúcar (200 g/taza)'),
             ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<VolumeIngredientCategory>(
-              initialValue: _newCategory,
-              decoration: const InputDecoration(
-                labelText: 'Categoría de densidad',
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: VolumeIngredientCategory.flour,
-                  child: Text('Harina (125 g/taza)'),
-                ),
-                DropdownMenuItem(
-                  value: VolumeIngredientCategory.liquid,
-                  child: Text('Líquido (240 g/taza)'),
-                ),
-                DropdownMenuItem(
-                  value: VolumeIngredientCategory.sugar,
-                  child: Text('Azúcar (200 g/taza)'),
-                ),
-                DropdownMenuItem(
-                  value: VolumeIngredientCategory.other,
-                  child: Text('Otro (densidad personalizada)'),
-                ),
-              ],
-              onChanged: (category) {
-                if (category != null) {
-                  _editDraft(() => _newCategory = category);
-                }
-              },
-            ),
-            if (needsCustomDensity) ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _newDensityController,
-                decoration: const InputDecoration(
-                  labelText: 'Densidad personalizada (g/ml)',
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                onChanged: (value) {
-                  _editDraft(() {
-                    _newIngredientDensity = double.tryParse(
-                      value.trim().replaceAll(',', '.'),
-                    );
-                  });
-                },
-              ),
-            ],
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: _addExistingIngredient,
-              icon: const Icon(Icons.add),
-              label: const Text('Agregar ingrediente'),
+            DropdownMenuItem(
+              value: VolumeIngredientCategory.other,
+              child: Text('Otro (densidad personalizada)'),
             ),
           ],
+          onChanged: (category) {
+            if (category != null) {
+              _editDraft(() => _newCategory = category);
+            }
+          },
         ),
-      ),
+        if (needsCustomDensity) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: _newDensityController,
+            decoration: const InputDecoration(
+              labelText: 'Densidad personalizada (g/ml)',
+            ),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+            ],
+            onChanged: (value) {
+              _editDraft(() {
+                _newIngredientDensity = double.tryParse(
+                  value.trim().replaceAll(',', '.'),
+                );
+              });
+            },
+          ),
+        ],
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 50,
+          child: FilledButton.icon(
+            onPressed: _addExistingIngredient,
+            icon: const Icon(Icons.add),
+            label: const Text('Agregar ingrediente'),
+          ),
+        ),
+      ],
     );
   }
 
   Widget _buildResultPanel(_ActiveCalculation calculation) {
     final isByUnits = calculation.yieldMode == _YieldMode.byUnit;
+    final colors = AppTheme.colorsOf(context);
+    final textTheme = Theme.of(context).textTheme;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Resultado', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(
-              'Masa total: ${calculation.displayTotalMass.toStringAsFixed(2)} '
-              '${calculation.displayUnit}',
-              style: Theme.of(context).textTheme.headlineSmall,
+            Text('Resultado', style: textTheme.titleLarge),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: colors.softWash,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Masa total', style: textTheme.bodySmall),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Masa total: ${calculation.displayTotalMass.toStringAsFixed(2)} '
+                    '${calculation.displayUnit}',
+                    style: AppTheme.tabularNumber(textTheme.headlineSmall),
+                  ),
+                ],
+              ),
             ),
+            const SizedBox(height: 12),
             if (calculation.existingIngredientResults case final rows?)
               for (final row in rows)
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: Text(row.name),
+                  title: Text(row.name, style: textTheme.titleSmall),
                   subtitle: Text(
                     '${row.originalAmount} ${row.originalUnit.symbol} '
                     '→ ${row.weightGrams.toStringAsFixed(1)} g',
+                    style: AppTheme.tabularNumber(textTheme.bodySmall),
                   ),
-                  trailing: Text('${row.bakerPercent.toStringAsFixed(1)}%'),
+                  trailing: Text(
+                    '${row.bakerPercent.toStringAsFixed(1)}%',
+                    style: AppTheme.tabularNumber(textTheme.labelLarge),
+                  ),
                 ),
             if (calculation.recipeMode == RecipeMode.fromScratch)
-              Text(
-                'Agua principal: '
-                '${_activeWaterGrams(calculation).toStringAsFixed(1)} g',
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Agua principal: '
+                  '${_activeWaterGrams(calculation).toStringAsFixed(1)} g',
+                  style: AppTheme.tabularNumber(textTheme.bodyMedium),
+                ),
               ),
             if (calculation.existingIngredientResults case final rows?)
               for (final row in rows)
                 if (row.isBaseFlour)
-                  Text(
-                    'Base harina: ${row.name} · ${row.bakerPercent.toStringAsFixed(1)}%',
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Base harina: ${row.name} · ${row.bakerPercent.toStringAsFixed(1)}%',
+                      style: AppTheme.tabularNumber(textTheme.bodySmall),
+                    ),
                   ),
             if (calculation.recipeMode == RecipeMode.existingRecipe)
               _fallbackWarning(calculation),
-            const Divider(height: 28),
-            Text(
-              'Rendimiento de masa',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
+            const Divider(),
+            Text('Rendimiento de masa', style: textTheme.titleMedium),
+            const SizedBox(height: 12),
             SegmentedButton<_YieldMode>(
               segments: const [
                 ButtonSegment(
@@ -1561,7 +1695,7 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
               onSelectionChanged: (selection) =>
                   _changeYieldMode(selection.first),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             TextField(
               controller: _yieldController,
               decoration: InputDecoration(
@@ -1576,26 +1710,29 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
               ],
               onChanged: _changeYieldValue,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             if (isByUnits)
               Text(
                 'Peso por pieza: '
                 '${calculation.division.massPerPiece.toStringAsFixed(2)} '
                 '${calculation.displayUnit}',
+                style: AppTheme.tabularNumber(textTheme.titleSmall),
               )
             else ...[
-              Text('Panes completos: ${calculation.division.pieceCount}'),
+              Text(
+                'Panes completos: ${calculation.division.pieceCount}',
+                style: AppTheme.tabularNumber(textTheme.titleSmall),
+              ),
+              const SizedBox(height: 4),
               Text(
                 'Sobrante: ${calculation.division.leftoverMass.toStringAsFixed(2)} '
                 '${calculation.displayUnit}',
+                style: AppTheme.tabularNumber(textTheme.bodySmall),
               ),
             ],
-            const Divider(height: 28),
-            Text(
-              '¿Guardar receta?',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
+            const Divider(),
+            Text('¿Guardar receta?', style: textTheme.titleMedium),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
@@ -1636,6 +1773,40 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(warning),
+    );
+  }
+}
+
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({
+    required this.title,
+    required this.children,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: textTheme.titleLarge),
+            if (subtitle != null) ...[
+              const SizedBox(height: 4),
+              Text(subtitle!, style: textTheme.bodySmall),
+            ],
+            const SizedBox(height: 16),
+            ...children,
+          ],
+        ),
+      ),
     );
   }
 }

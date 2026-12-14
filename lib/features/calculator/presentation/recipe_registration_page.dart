@@ -236,134 +236,170 @@ class _RecipeRegistrationPageState
           body: Form(
             key: _formKey,
             child: ListView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
               children: [
-                TextFormField(
-                  controller: _titleController,
-                  decoration: const InputDecoration(
-                    labelText: 'Título del pan *',
-                    hintText: 'Ej. Pan de masa madre',
-                  ),
-                  textCapitalization: TextCapitalization.sentences,
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'El título es obligatorio.'
-                      : null,
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: _collectionId,
-                  decoration: const InputDecoration(labelText: 'Colección'),
-                  items: [
-                    const DropdownMenuItem(
-                      value: AppDatabase.allRecipesCollectionId,
-                      child: Text('Todas las recetas'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Detalles del pan',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _titleController,
+                          decoration: const InputDecoration(
+                            labelText: 'Título del pan *',
+                            hintText: 'Ej. Pan de masa madre',
+                          ),
+                          textCapitalization: TextCapitalization.sentences,
+                          validator: (value) => (value ?? '').trim().isEmpty
+                              ? 'El título es obligatorio.'
+                              : null,
+                        ),
+                        const SizedBox(height: 16),
+                        DropdownButtonFormField<String>(
+                          initialValue: _collectionId,
+                          decoration: const InputDecoration(
+                            labelText: 'Colección',
+                          ),
+                          items: [
+                            const DropdownMenuItem(
+                              value: AppDatabase.allRecipesCollectionId,
+                              child: Text('Todas las recetas'),
+                            ),
+                            for (final collection in collections)
+                              DropdownMenuItem(
+                                value: collection.id,
+                                child: Text(collection.name),
+                              ),
+                          ],
+                          onChanged: _saving
+                              ? null
+                              : (value) {
+                                  if (value != null) {
+                                    setState(() => _collectionId = value);
+                                  }
+                                },
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _notesController,
+                          decoration: const InputDecoration(
+                            labelText: 'Observaciones de horneado (opcional)',
+                            alignLabelWithHint: true,
+                          ),
+                          minLines: 3,
+                          maxLines: 6,
+                          textCapitalization: TextCapitalization.sentences,
+                        ),
+                      ],
                     ),
-                    for (final collection in collections)
-                      DropdownMenuItem(
-                        value: collection.id,
-                        child: Text(collection.name),
-                      ),
-                  ],
-                  onChanged: _saving
-                      ? null
-                      : (value) {
-                          if (value != null) {
-                            setState(() => _collectionId = value);
-                          }
-                        },
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _notesController,
-                  decoration: const InputDecoration(
-                    labelText: 'Observaciones de horneado (opcional)',
-                    alignLabelWithHint: true,
                   ),
-                  minLines: 3,
-                  maxLines: 6,
-                  textCapitalization: TextCapitalization.sentences,
                 ),
                 const SizedBox(height: 20),
-                Text(
-                  'Fotografía (opcional)',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                if (_photo != null)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.file(
-                      File(_photo!.thumbnailPath),
-                      height: 180,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) =>
-                          const SizedBox(
-                            height: 100,
-                            child: Center(
-                              child: Icon(Icons.broken_image_outlined),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Fotografía (opcional)',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 12),
+                        if (_photo != null) ...[
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.file(
+                              File(_photo!.thumbnailPath),
+                              height: 180,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  const SizedBox(
+                                    height: 100,
+                                    child: Center(
+                                      child: Icon(Icons.broken_image_outlined),
+                                    ),
+                                  ),
                             ),
                           ),
+                          const SizedBox(height: 12),
+                        ],
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _processingPhoto || _saving
+                                  ? null
+                                  : () => _pickAndCompress(ImageSource.camera),
+                              icon: const Icon(Icons.camera_alt_outlined),
+                              label: const Text('Cámara'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _processingPhoto || _saving
+                                  ? null
+                                  : () => _pickAndCompress(ImageSource.gallery),
+                              icon: const Icon(Icons.photo_library_outlined),
+                              label: const Text('Galería'),
+                            ),
+                            if (_photo != null)
+                              TextButton.icon(
+                                onPressed: _saving
+                                    ? null
+                                    : () => setState(() => _photo = null),
+                                icon: const Icon(Icons.delete_outline),
+                                label: const Text('Quitar'),
+                              ),
+                          ],
+                        ),
+                        if (_processingPhoto) ...[
+                          const SizedBox(height: 12),
+                          const LinearProgressIndicator(),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Comprimiendo a máximo 1080p y 1 MB…',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                        const Divider(),
+                        Text(
+                          'Ubicación (opcional)',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: _saving ? null : _requestLocation,
+                          icon: Icon(
+                            _location?.latitude == null
+                                ? Icons.location_on_outlined
+                                : Icons.location_on,
+                          ),
+                          label: Text(
+                            _location?.locationName ??
+                                (_location?.latitude == null
+                                    ? 'Agregar ubicación'
+                                    : '${_location!.latitude}, ${_location!.longitude}'),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _processingPhoto || _saving
-                          ? null
-                          : () => _pickAndCompress(ImageSource.camera),
-                      icon: const Icon(Icons.camera_alt_outlined),
-                      label: const Text('Cámara'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _processingPhoto || _saving
-                          ? null
-                          : () => _pickAndCompress(ImageSource.gallery),
-                      icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text('Galería'),
-                    ),
-                    if (_photo != null)
-                      TextButton.icon(
-                        onPressed: _saving
-                            ? null
-                            : () => setState(() => _photo = null),
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('Quitar'),
-                      ),
-                  ],
-                ),
-                if (_processingPhoto) ...[
-                  const SizedBox(height: 8),
-                  const LinearProgressIndicator(),
-                  const SizedBox(height: 4),
-                  const Text('Comprimiendo a máximo 1080p y 1 MB…'),
-                ],
-                const SizedBox(height: 20),
-                Text(
-                  'Ubicación (opcional)',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _saving ? null : _requestLocation,
-                  icon: Icon(
-                    _location?.latitude == null
-                        ? Icons.location_on_outlined
-                        : Icons.location_on,
-                  ),
-                  label: Text(
-                    _location?.locationName ??
-                        (_location?.latitude == null
-                            ? 'Agregar ubicación'
-                            : '${_location!.latitude}, ${_location!.longitude}'),
                   ),
                 ),
                 const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _saving || _processingPhoto
-                      ? null
-                      : () => _save(calculation),
-                  child: Text(_saving ? 'Guardando…' : 'Guardar en Librería'),
+                SizedBox(
+                  height: 52,
+                  child: FilledButton(
+                    onPressed: _saving || _processingPhoto
+                        ? null
+                        : () => _save(calculation),
+                    child: Text(_saving ? 'Guardando…' : 'Guardar en Librería'),
+                  ),
                 ),
               ],
             ),

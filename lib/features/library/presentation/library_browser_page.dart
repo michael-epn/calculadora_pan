@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/sync_status.dart';
 import '../../../core/providers.dart';
+import '../../../core/theme/app_theme.dart';
 import '../domain/bread_collection.dart';
 import '../domain/recipe.dart';
 
@@ -236,7 +237,7 @@ class _LibraryBrowserPageState extends ConsumerState<LibraryBrowserPage> {
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: TextField(
                 controller: _searchController,
                 onChanged: (value) => setState(() => _search = value),
@@ -253,17 +254,16 @@ class _LibraryBrowserPageState extends ConsumerState<LibraryBrowserPage> {
                           },
                           icon: const Icon(Icons.clear),
                         ),
-                  border: const OutlineInputBorder(),
                 ),
               ),
             ),
           ),
           SliverToBoxAdapter(
             child: SizedBox(
-              height: 58,
+              height: 62,
               child: ListView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -308,14 +308,14 @@ class _LibraryBrowserPageState extends ConsumerState<LibraryBrowserPage> {
                     child: Center(child: Text('No hay recetas que coincidan.')),
                   )
                 : SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
                     sliver: SliverGrid(
                       gridDelegate:
                           const SliverGridDelegateWithMaxCrossAxisExtent(
                             maxCrossAxisExtent: 360,
-                            mainAxisExtent: 252,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
+                            mainAxisExtent: 260,
+                            crossAxisSpacing: 16,
+                            mainAxisSpacing: 16,
                           ),
                       delegate: SliverChildBuilderDelegate(
                         (context, index) => _RecipeCard(
@@ -351,39 +351,45 @@ class _RecipeCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: _RecipeImage(recipe: recipe, fit: BoxFit.cover),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  recipe.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${recipe.totalMassGrams.toStringAsFixed(0)} g',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ],
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colors = AppTheme.colorsOf(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _RecipeImage(recipe: recipe, fit: BoxFit.cover),
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    recipe.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${recipe.totalMassGrams.toStringAsFixed(0)} g',
+                    style: AppTheme.tabularNumber(
+                      textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _RecipeImage extends StatelessWidget {
@@ -399,18 +405,26 @@ class _RecipeImage extends StatelessWidget {
       return Image.file(
         File(localPath),
         fit: fit,
-        errorBuilder: (context, error, stackTrace) => _networkOrPlaceholder(),
+        errorBuilder: (context, error, stackTrace) =>
+            _networkOrPlaceholder(context),
       );
     }
-    return _networkOrPlaceholder();
+    return _networkOrPlaceholder(context);
   }
 
-  Widget _networkOrPlaceholder() {
+  Widget _networkOrPlaceholder(BuildContext context) {
+    final colors = AppTheme.colorsOf(context);
     final url = recipe.photoUrl;
     if (url == null || url.isEmpty) {
-      return const ColoredBox(
-        color: Color(0xFFE9E2D6),
-        child: Center(child: Icon(Icons.bakery_dining_outlined, size: 42)),
+      return ColoredBox(
+        color: colors.softWash,
+        child: Center(
+          child: Icon(
+            Icons.bakery_dining_outlined,
+            size: 42,
+            color: colors.primaryCrust,
+          ),
+        ),
       );
     }
     return CachedNetworkImage(

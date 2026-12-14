@@ -118,80 +118,96 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
+          constraints: const BoxConstraints(maxWidth: 460),
           child: Form(
             key: _formKey,
             child: ListView(
               padding: const EdgeInsets.all(24),
               children: [
-                Text(
-                  widget.createAccount ? 'Crear cuenta' : 'Iniciar sesión',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _emailController,
-                  decoration: const InputDecoration(labelText: 'Correo'),
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [AutofillHints.email],
-                  validator: (value) {
-                    final email = (value ?? '').trim();
-                    return email.contains('@')
-                        ? null
-                        : 'Ingresa un correo válido.';
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _passwordController,
-                  decoration: const InputDecoration(labelText: 'Contraseña'),
-                  obscureText: true,
-                  autofillHints: widget.createAccount
-                      ? const [AutofillHints.newPassword]
-                      : const [AutofillHints.password],
-                  validator: (value) {
-                    if ((value ?? '').length >= 6) return null;
-                    return 'Usa al menos 6 caracteres.';
-                  },
-                ),
-                if (!widget.createAccount)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: _busy ? null : _resetPassword,
-                      child: const Text('Olvidé mi contraseña'),
-                    ),
-                  ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 48,
-                  child: FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: Text(
-                      _busy
-                          ? 'Conectando…'
-                          : widget.createAccount
-                          ? 'Crear cuenta'
-                          : 'Iniciar sesión',
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 48,
-                  child: OutlinedButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : () => _runAuthentication(
-                            ref
-                                .read(firebaseAuthServiceProvider)
-                                .signInWithGoogle,
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          widget.createAccount
+                              ? 'Crear cuenta'
+                              : 'Iniciar sesión',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 20),
+                        TextFormField(
+                          controller: _emailController,
+                          decoration: const InputDecoration(
+                            labelText: 'Correo',
                           ),
-                    icon: const Icon(Icons.account_circle_outlined),
-                    label: const Text('Continuar con Google'),
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [AutofillHints.email],
+                          validator: (value) {
+                            final email = (value ?? '').trim();
+                            return email.contains('@')
+                                ? null
+                                : 'Ingresa un correo válido.';
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _passwordController,
+                          decoration: const InputDecoration(
+                            labelText: 'Contraseña',
+                          ),
+                          obscureText: true,
+                          autofillHints: widget.createAccount
+                              ? const [AutofillHints.newPassword]
+                              : const [AutofillHints.password],
+                          validator: (value) {
+                            if ((value ?? '').length >= 6) return null;
+                            return 'Usa al menos 6 caracteres.';
+                          },
+                        ),
+                        if (!widget.createAccount)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: _busy ? null : _resetPassword,
+                              child: const Text('Olvidé mi contraseña'),
+                            ),
+                          ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 50,
+                          child: FilledButton(
+                            onPressed: _busy ? null : _submit,
+                            child: Text(
+                              _busy
+                                  ? 'Conectando…'
+                                  : widget.createAccount
+                                  ? 'Crear cuenta'
+                                  : 'Iniciar sesión',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 50,
+                          child: OutlinedButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => _runAuthentication(
+                                    ref
+                                        .read(firebaseAuthServiceProvider)
+                                        .signInWithGoogle,
+                                  ),
+                            icon: const Icon(Icons.account_circle_outlined),
+                            label: const Text('Continuar con Google'),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
                 TextButton(
                   onPressed: _busy
                       ? null

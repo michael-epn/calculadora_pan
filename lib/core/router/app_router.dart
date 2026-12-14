@@ -12,6 +12,7 @@ import '../../features/account/presentation/guest_data_link_prompt.dart';
 import '../../features/account/presentation/privacy_policy_page.dart';
 import '../../features/account/presentation/welcome_page.dart';
 import '../providers.dart';
+import '../theme/app_theme.dart';
 import '../../features/calculator/presentation/calculator_page.dart';
 import '../../features/library/presentation/library_browser_page.dart';
 import '../../features/library/presentation/library_page.dart';
@@ -152,38 +153,45 @@ class _AppNavigationShellState extends ConsumerState<AppNavigationShell> {
         : 0;
     return Scaffold(
       body: widget.child,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedIndex,
-        onDestinationSelected: (index) {
-          switch (index) {
-            case 0:
-              context.go('/calculator');
-              break;
-            case 1:
-              context.go('/library');
-              break;
-            case 2:
-              context.go('/account');
-              break;
-          }
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.calculate_outlined),
-            selectedIcon: Icon(Icons.calculate),
-            label: 'Calculadora',
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: AppTheme.colorsOf(context).border, width: 1),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book),
-            label: 'Librería',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Cuenta',
-          ),
-        ],
+        ),
+        child: NavigationBar(
+          selectedIndex: selectedIndex,
+          onDestinationSelected: (index) {
+            switch (index) {
+              case 0:
+                context.go('/calculator');
+                break;
+              case 1:
+                context.go('/library');
+                break;
+              case 2:
+                context.go('/account');
+                break;
+            }
+          },
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.calculate_outlined),
+              selectedIcon: Icon(Icons.calculate),
+              label: 'Calculadora',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.menu_book_outlined),
+              selectedIcon: Icon(Icons.menu_book),
+              label: 'Librería',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              selectedIcon: Icon(Icons.person),
+              label: 'Cuenta',
+            ),
+          ],
+        ),
       ),
     );
   }
