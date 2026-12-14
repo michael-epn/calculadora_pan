@@ -10,6 +10,7 @@ import '../../features/calculator/presentation/calculator_page.dart';
 import '../../features/library/presentation/collection_detail_page.dart';
 import '../../features/library/presentation/library_page.dart';
 import '../../features/library/presentation/recipe_detail_page.dart';
+import '../../features/calculator/presentation/recipe_registration_page.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
@@ -41,6 +42,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) =>
                 RecipeDetailPage(recipeId: state.pathParameters['id']!),
           ),
+          GoRoute(
+            path: '/calculator/save/:id',
+            builder: (context, state) => RecipeRegistrationPage(
+              calculationId: state.pathParameters['id']!,
+            ),
+          ),
         ],
       ),
     ],
@@ -69,7 +76,7 @@ class _AppNavigationShellState extends State<AppNavigationShell> {
     if (_currentPath == path) return;
     _currentPath = path;
     final shouldStayAwake =
-        path == '/calculator' || path.startsWith('/recipe/');
+        path.startsWith('/calculator') || path.startsWith('/recipe/');
     if (_screenShouldStayAwake != shouldStayAwake) {
       _screenShouldStayAwake = shouldStayAwake;
       unawaited(WakelockPlus.toggle(enable: shouldStayAwake));

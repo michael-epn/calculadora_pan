@@ -100,6 +100,17 @@ class $UserProfilesTable extends UserProfiles
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _localPhotoThumbnailPathMeta =
+      const VerificationMeta('localPhotoThumbnailPath');
+  @override
+  late final GeneratedColumn<String> localPhotoThumbnailPath =
+      GeneratedColumn<String>(
+        'local_photo_thumbnail_path',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _syncStatusMeta = const VerificationMeta(
     'syncStatus',
   );
@@ -144,6 +155,7 @@ class $UserProfilesTable extends UserProfiles
     photoUrl,
     photoPublicId,
     localPhotoPath,
+    localPhotoThumbnailPath,
     syncStatus,
     createdAt,
     updatedAt,
@@ -225,6 +237,15 @@ class $UserProfilesTable extends UserProfiles
         ),
       );
     }
+    if (data.containsKey('local_photo_thumbnail_path')) {
+      context.handle(
+        _localPhotoThumbnailPathMeta,
+        localPhotoThumbnailPath.isAcceptableOrUnknown(
+          data['local_photo_thumbnail_path']!,
+          _localPhotoThumbnailPathMeta,
+        ),
+      );
+    }
     if (data.containsKey('sync_status')) {
       context.handle(
         _syncStatusMeta,
@@ -294,6 +315,10 @@ class $UserProfilesTable extends UserProfiles
         DriftSqlType.string,
         data['${effectivePrefix}local_photo_path'],
       ),
+      localPhotoThumbnailPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_photo_thumbnail_path'],
+      ),
       syncStatus: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}sync_status'],
@@ -325,6 +350,7 @@ class UserProfileRow extends DataClass implements Insertable<UserProfileRow> {
   final String? photoUrl;
   final String? photoPublicId;
   final String? localPhotoPath;
+  final String? localPhotoThumbnailPath;
   final String syncStatus;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -338,6 +364,7 @@ class UserProfileRow extends DataClass implements Insertable<UserProfileRow> {
     this.photoUrl,
     this.photoPublicId,
     this.localPhotoPath,
+    this.localPhotoThumbnailPath,
     required this.syncStatus,
     required this.createdAt,
     required this.updatedAt,
@@ -363,6 +390,11 @@ class UserProfileRow extends DataClass implements Insertable<UserProfileRow> {
     }
     if (!nullToAbsent || localPhotoPath != null) {
       map['local_photo_path'] = Variable<String>(localPhotoPath);
+    }
+    if (!nullToAbsent || localPhotoThumbnailPath != null) {
+      map['local_photo_thumbnail_path'] = Variable<String>(
+        localPhotoThumbnailPath,
+      );
     }
     map['sync_status'] = Variable<String>(syncStatus);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -391,6 +423,9 @@ class UserProfileRow extends DataClass implements Insertable<UserProfileRow> {
       localPhotoPath: localPhotoPath == null && nullToAbsent
           ? const Value.absent()
           : Value(localPhotoPath),
+      localPhotoThumbnailPath: localPhotoThumbnailPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(localPhotoThumbnailPath),
       syncStatus: Value(syncStatus),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -412,6 +447,9 @@ class UserProfileRow extends DataClass implements Insertable<UserProfileRow> {
       photoUrl: serializer.fromJson<String?>(json['photoUrl']),
       photoPublicId: serializer.fromJson<String?>(json['photoPublicId']),
       localPhotoPath: serializer.fromJson<String?>(json['localPhotoPath']),
+      localPhotoThumbnailPath: serializer.fromJson<String?>(
+        json['localPhotoThumbnailPath'],
+      ),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -430,6 +468,9 @@ class UserProfileRow extends DataClass implements Insertable<UserProfileRow> {
       'photoUrl': serializer.toJson<String?>(photoUrl),
       'photoPublicId': serializer.toJson<String?>(photoPublicId),
       'localPhotoPath': serializer.toJson<String?>(localPhotoPath),
+      'localPhotoThumbnailPath': serializer.toJson<String?>(
+        localPhotoThumbnailPath,
+      ),
       'syncStatus': serializer.toJson<String>(syncStatus),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -446,6 +487,7 @@ class UserProfileRow extends DataClass implements Insertable<UserProfileRow> {
     Value<String?> photoUrl = const Value.absent(),
     Value<String?> photoPublicId = const Value.absent(),
     Value<String?> localPhotoPath = const Value.absent(),
+    Value<String?> localPhotoThumbnailPath = const Value.absent(),
     String? syncStatus,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -463,6 +505,9 @@ class UserProfileRow extends DataClass implements Insertable<UserProfileRow> {
     localPhotoPath: localPhotoPath.present
         ? localPhotoPath.value
         : this.localPhotoPath,
+    localPhotoThumbnailPath: localPhotoThumbnailPath.present
+        ? localPhotoThumbnailPath.value
+        : this.localPhotoThumbnailPath,
     syncStatus: syncStatus ?? this.syncStatus,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -484,6 +529,9 @@ class UserProfileRow extends DataClass implements Insertable<UserProfileRow> {
       localPhotoPath: data.localPhotoPath.present
           ? data.localPhotoPath.value
           : this.localPhotoPath,
+      localPhotoThumbnailPath: data.localPhotoThumbnailPath.present
+          ? data.localPhotoThumbnailPath.value
+          : this.localPhotoThumbnailPath,
       syncStatus: data.syncStatus.present
           ? data.syncStatus.value
           : this.syncStatus,
@@ -504,6 +552,7 @@ class UserProfileRow extends DataClass implements Insertable<UserProfileRow> {
           ..write('photoUrl: $photoUrl, ')
           ..write('photoPublicId: $photoPublicId, ')
           ..write('localPhotoPath: $localPhotoPath, ')
+          ..write('localPhotoThumbnailPath: $localPhotoThumbnailPath, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -522,6 +571,7 @@ class UserProfileRow extends DataClass implements Insertable<UserProfileRow> {
     photoUrl,
     photoPublicId,
     localPhotoPath,
+    localPhotoThumbnailPath,
     syncStatus,
     createdAt,
     updatedAt,
@@ -539,6 +589,7 @@ class UserProfileRow extends DataClass implements Insertable<UserProfileRow> {
           other.photoUrl == this.photoUrl &&
           other.photoPublicId == this.photoPublicId &&
           other.localPhotoPath == this.localPhotoPath &&
+          other.localPhotoThumbnailPath == this.localPhotoThumbnailPath &&
           other.syncStatus == this.syncStatus &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -554,6 +605,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfileRow> {
   final Value<String?> photoUrl;
   final Value<String?> photoPublicId;
   final Value<String?> localPhotoPath;
+  final Value<String?> localPhotoThumbnailPath;
   final Value<String> syncStatus;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -568,6 +620,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfileRow> {
     this.photoUrl = const Value.absent(),
     this.photoPublicId = const Value.absent(),
     this.localPhotoPath = const Value.absent(),
+    this.localPhotoThumbnailPath = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -583,6 +636,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfileRow> {
     this.photoUrl = const Value.absent(),
     this.photoPublicId = const Value.absent(),
     this.localPhotoPath = const Value.absent(),
+    this.localPhotoThumbnailPath = const Value.absent(),
     required String syncStatus,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -604,6 +658,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfileRow> {
     Expression<String>? photoUrl,
     Expression<String>? photoPublicId,
     Expression<String>? localPhotoPath,
+    Expression<String>? localPhotoThumbnailPath,
     Expression<String>? syncStatus,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -619,6 +674,8 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfileRow> {
       if (photoUrl != null) 'photo_url': photoUrl,
       if (photoPublicId != null) 'photo_public_id': photoPublicId,
       if (localPhotoPath != null) 'local_photo_path': localPhotoPath,
+      if (localPhotoThumbnailPath != null)
+        'local_photo_thumbnail_path': localPhotoThumbnailPath,
       if (syncStatus != null) 'sync_status': syncStatus,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -636,6 +693,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfileRow> {
     Value<String?>? photoUrl,
     Value<String?>? photoPublicId,
     Value<String?>? localPhotoPath,
+    Value<String?>? localPhotoThumbnailPath,
     Value<String>? syncStatus,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -651,6 +709,8 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfileRow> {
       photoUrl: photoUrl ?? this.photoUrl,
       photoPublicId: photoPublicId ?? this.photoPublicId,
       localPhotoPath: localPhotoPath ?? this.localPhotoPath,
+      localPhotoThumbnailPath:
+          localPhotoThumbnailPath ?? this.localPhotoThumbnailPath,
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -688,6 +748,11 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfileRow> {
     if (localPhotoPath.present) {
       map['local_photo_path'] = Variable<String>(localPhotoPath.value);
     }
+    if (localPhotoThumbnailPath.present) {
+      map['local_photo_thumbnail_path'] = Variable<String>(
+        localPhotoThumbnailPath.value,
+      );
+    }
     if (syncStatus.present) {
       map['sync_status'] = Variable<String>(syncStatus.value);
     }
@@ -715,6 +780,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfileRow> {
           ..write('photoUrl: $photoUrl, ')
           ..write('photoPublicId: $photoPublicId, ')
           ..write('localPhotoPath: $localPhotoPath, ')
+          ..write('localPhotoThumbnailPath: $localPhotoThumbnailPath, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -1362,6 +1428,17 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _localPhotoThumbnailPathMeta =
+      const VerificationMeta('localPhotoThumbnailPath');
+  @override
+  late final GeneratedColumn<String> localPhotoThumbnailPath =
+      GeneratedColumn<String>(
+        'local_photo_thumbnail_path',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _syncStatusMeta = const VerificationMeta(
     'syncStatus',
   );
@@ -1413,6 +1490,7 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
     photoUrl,
     photoPublicId,
     localPhotoPath,
+    localPhotoThumbnailPath,
     syncStatus,
     createdAt,
     updatedAt,
@@ -1560,6 +1638,15 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
         ),
       );
     }
+    if (data.containsKey('local_photo_thumbnail_path')) {
+      context.handle(
+        _localPhotoThumbnailPathMeta,
+        localPhotoThumbnailPath.isAcceptableOrUnknown(
+          data['local_photo_thumbnail_path']!,
+          _localPhotoThumbnailPathMeta,
+        ),
+      );
+    }
     if (data.containsKey('sync_status')) {
       context.handle(
         _syncStatusMeta,
@@ -1657,6 +1744,10 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
         DriftSqlType.string,
         data['${effectivePrefix}local_photo_path'],
       ),
+      localPhotoThumbnailPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_photo_thumbnail_path'],
+      ),
       syncStatus: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}sync_status'],
@@ -1695,6 +1786,7 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
   final String? photoUrl;
   final String? photoPublicId;
   final String? localPhotoPath;
+  final String? localPhotoThumbnailPath;
   final String syncStatus;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -1715,6 +1807,7 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     this.photoUrl,
     this.photoPublicId,
     this.localPhotoPath,
+    this.localPhotoThumbnailPath,
     required this.syncStatus,
     required this.createdAt,
     required this.updatedAt,
@@ -1755,6 +1848,11 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     }
     if (!nullToAbsent || localPhotoPath != null) {
       map['local_photo_path'] = Variable<String>(localPhotoPath);
+    }
+    if (!nullToAbsent || localPhotoThumbnailPath != null) {
+      map['local_photo_thumbnail_path'] = Variable<String>(
+        localPhotoThumbnailPath,
+      );
     }
     map['sync_status'] = Variable<String>(syncStatus);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -1798,6 +1896,9 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
       localPhotoPath: localPhotoPath == null && nullToAbsent
           ? const Value.absent()
           : Value(localPhotoPath),
+      localPhotoThumbnailPath: localPhotoThumbnailPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(localPhotoThumbnailPath),
       syncStatus: Value(syncStatus),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -1826,6 +1927,9 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
       photoUrl: serializer.fromJson<String?>(json['photoUrl']),
       photoPublicId: serializer.fromJson<String?>(json['photoPublicId']),
       localPhotoPath: serializer.fromJson<String?>(json['localPhotoPath']),
+      localPhotoThumbnailPath: serializer.fromJson<String?>(
+        json['localPhotoThumbnailPath'],
+      ),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -1851,6 +1955,9 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
       'photoUrl': serializer.toJson<String?>(photoUrl),
       'photoPublicId': serializer.toJson<String?>(photoPublicId),
       'localPhotoPath': serializer.toJson<String?>(localPhotoPath),
+      'localPhotoThumbnailPath': serializer.toJson<String?>(
+        localPhotoThumbnailPath,
+      ),
       'syncStatus': serializer.toJson<String>(syncStatus),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -1874,6 +1981,7 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     Value<String?> photoUrl = const Value.absent(),
     Value<String?> photoPublicId = const Value.absent(),
     Value<String?> localPhotoPath = const Value.absent(),
+    Value<String?> localPhotoThumbnailPath = const Value.absent(),
     String? syncStatus,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -1900,6 +2008,9 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     localPhotoPath: localPhotoPath.present
         ? localPhotoPath.value
         : this.localPhotoPath,
+    localPhotoThumbnailPath: localPhotoThumbnailPath.present
+        ? localPhotoThumbnailPath.value
+        : this.localPhotoThumbnailPath,
     syncStatus: syncStatus ?? this.syncStatus,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -1938,6 +2049,9 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
       localPhotoPath: data.localPhotoPath.present
           ? data.localPhotoPath.value
           : this.localPhotoPath,
+      localPhotoThumbnailPath: data.localPhotoThumbnailPath.present
+          ? data.localPhotoThumbnailPath.value
+          : this.localPhotoThumbnailPath,
       syncStatus: data.syncStatus.present
           ? data.syncStatus.value
           : this.syncStatus,
@@ -1965,6 +2079,7 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
           ..write('photoUrl: $photoUrl, ')
           ..write('photoPublicId: $photoPublicId, ')
           ..write('localPhotoPath: $localPhotoPath, ')
+          ..write('localPhotoThumbnailPath: $localPhotoThumbnailPath, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -1990,6 +2105,7 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     photoUrl,
     photoPublicId,
     localPhotoPath,
+    localPhotoThumbnailPath,
     syncStatus,
     createdAt,
     updatedAt,
@@ -2014,6 +2130,7 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
           other.photoUrl == this.photoUrl &&
           other.photoPublicId == this.photoPublicId &&
           other.localPhotoPath == this.localPhotoPath &&
+          other.localPhotoThumbnailPath == this.localPhotoThumbnailPath &&
           other.syncStatus == this.syncStatus &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -2036,6 +2153,7 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
   final Value<String?> photoUrl;
   final Value<String?> photoPublicId;
   final Value<String?> localPhotoPath;
+  final Value<String?> localPhotoThumbnailPath;
   final Value<String> syncStatus;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -2057,6 +2175,7 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     this.photoUrl = const Value.absent(),
     this.photoPublicId = const Value.absent(),
     this.localPhotoPath = const Value.absent(),
+    this.localPhotoThumbnailPath = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -2079,6 +2198,7 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     this.photoUrl = const Value.absent(),
     this.photoPublicId = const Value.absent(),
     this.localPhotoPath = const Value.absent(),
+    this.localPhotoThumbnailPath = const Value.absent(),
     required String syncStatus,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -2110,6 +2230,7 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     Expression<String>? photoUrl,
     Expression<String>? photoPublicId,
     Expression<String>? localPhotoPath,
+    Expression<String>? localPhotoThumbnailPath,
     Expression<String>? syncStatus,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -2132,6 +2253,8 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
       if (photoUrl != null) 'photo_url': photoUrl,
       if (photoPublicId != null) 'photo_public_id': photoPublicId,
       if (localPhotoPath != null) 'local_photo_path': localPhotoPath,
+      if (localPhotoThumbnailPath != null)
+        'local_photo_thumbnail_path': localPhotoThumbnailPath,
       if (syncStatus != null) 'sync_status': syncStatus,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -2156,6 +2279,7 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     Value<String?>? photoUrl,
     Value<String?>? photoPublicId,
     Value<String?>? localPhotoPath,
+    Value<String?>? localPhotoThumbnailPath,
     Value<String>? syncStatus,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -2178,6 +2302,8 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
       photoUrl: photoUrl ?? this.photoUrl,
       photoPublicId: photoPublicId ?? this.photoPublicId,
       localPhotoPath: localPhotoPath ?? this.localPhotoPath,
+      localPhotoThumbnailPath:
+          localPhotoThumbnailPath ?? this.localPhotoThumbnailPath,
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -2236,6 +2362,11 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     if (localPhotoPath.present) {
       map['local_photo_path'] = Variable<String>(localPhotoPath.value);
     }
+    if (localPhotoThumbnailPath.present) {
+      map['local_photo_thumbnail_path'] = Variable<String>(
+        localPhotoThumbnailPath.value,
+      );
+    }
     if (syncStatus.present) {
       map['sync_status'] = Variable<String>(syncStatus.value);
     }
@@ -2270,6 +2401,7 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
           ..write('photoUrl: $photoUrl, ')
           ..write('photoPublicId: $photoPublicId, ')
           ..write('localPhotoPath: $localPhotoPath, ')
+          ..write('localPhotoThumbnailPath: $localPhotoThumbnailPath, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -2689,6 +2821,7 @@ typedef $$UserProfilesTableCreateCompanionBuilder =
       Value<String?> photoUrl,
       Value<String?> photoPublicId,
       Value<String?> localPhotoPath,
+      Value<String?> localPhotoThumbnailPath,
       required String syncStatus,
       required DateTime createdAt,
       required DateTime updatedAt,
@@ -2705,6 +2838,7 @@ typedef $$UserProfilesTableUpdateCompanionBuilder =
       Value<String?> photoUrl,
       Value<String?> photoPublicId,
       Value<String?> localPhotoPath,
+      Value<String?> localPhotoThumbnailPath,
       Value<String> syncStatus,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -2762,6 +2896,11 @@ class $$UserProfilesTableFilterComposer
 
   ColumnFilters<String> get localPhotoPath => $composableBuilder(
     column: $table.localPhotoPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localPhotoThumbnailPath => $composableBuilder(
+    column: $table.localPhotoThumbnailPath,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2835,6 +2974,11 @@ class $$UserProfilesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get localPhotoThumbnailPath => $composableBuilder(
+    column: $table.localPhotoThumbnailPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get syncStatus => $composableBuilder(
     column: $table.syncStatus,
     builder: (column) => ColumnOrderings(column),
@@ -2893,6 +3037,11 @@ class $$UserProfilesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get localPhotoThumbnailPath => $composableBuilder(
+    column: $table.localPhotoThumbnailPath,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get syncStatus => $composableBuilder(
     column: $table.syncStatus,
     builder: (column) => column,
@@ -2945,6 +3094,7 @@ class $$UserProfilesTableTableManager
                 Value<String?> photoUrl = const Value.absent(),
                 Value<String?> photoPublicId = const Value.absent(),
                 Value<String?> localPhotoPath = const Value.absent(),
+                Value<String?> localPhotoThumbnailPath = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -2959,6 +3109,7 @@ class $$UserProfilesTableTableManager
                 photoUrl: photoUrl,
                 photoPublicId: photoPublicId,
                 localPhotoPath: localPhotoPath,
+                localPhotoThumbnailPath: localPhotoThumbnailPath,
                 syncStatus: syncStatus,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -2975,6 +3126,7 @@ class $$UserProfilesTableTableManager
                 Value<String?> photoUrl = const Value.absent(),
                 Value<String?> photoPublicId = const Value.absent(),
                 Value<String?> localPhotoPath = const Value.absent(),
+                Value<String?> localPhotoThumbnailPath = const Value.absent(),
                 required String syncStatus,
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -2989,6 +3141,7 @@ class $$UserProfilesTableTableManager
                 photoUrl: photoUrl,
                 photoPublicId: photoPublicId,
                 localPhotoPath: localPhotoPath,
+                localPhotoThumbnailPath: localPhotoThumbnailPath,
                 syncStatus: syncStatus,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -3308,6 +3461,7 @@ typedef $$RecipesTableCreateCompanionBuilder = RecipesCompanion Function({
   Value<String?> photoUrl,
   Value<String?> photoPublicId,
   Value<String?> localPhotoPath,
+  Value<String?> localPhotoThumbnailPath,
   required String syncStatus,
   required DateTime createdAt,
   required DateTime updatedAt,
@@ -3330,6 +3484,7 @@ typedef $$RecipesTableUpdateCompanionBuilder = RecipesCompanion Function({
   Value<String?> photoUrl,
   Value<String?> photoPublicId,
   Value<String?> localPhotoPath,
+  Value<String?> localPhotoThumbnailPath,
   Value<String> syncStatus,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -3422,6 +3577,11 @@ class $$RecipesTableFilterComposer
 
   ColumnFilters<String> get localPhotoPath => $composableBuilder(
     column: $table.localPhotoPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localPhotoThumbnailPath => $composableBuilder(
+    column: $table.localPhotoThumbnailPath,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3530,6 +3690,11 @@ class $$RecipesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get localPhotoThumbnailPath => $composableBuilder(
+    column: $table.localPhotoThumbnailPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get syncStatus => $composableBuilder(
     column: $table.syncStatus,
     builder: (column) => ColumnOrderings(column),
@@ -3619,6 +3784,11 @@ class $$RecipesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get localPhotoThumbnailPath => $composableBuilder(
+    column: $table.localPhotoThumbnailPath,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get syncStatus => $composableBuilder(
     column: $table.syncStatus,
     builder: (column) => column,
@@ -3675,6 +3845,7 @@ class $$RecipesTableTableManager
                 Value<String?> photoUrl = const Value.absent(),
                 Value<String?> photoPublicId = const Value.absent(),
                 Value<String?> localPhotoPath = const Value.absent(),
+                Value<String?> localPhotoThumbnailPath = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -3696,6 +3867,7 @@ class $$RecipesTableTableManager
                 photoUrl: photoUrl,
                 photoPublicId: photoPublicId,
                 localPhotoPath: localPhotoPath,
+                localPhotoThumbnailPath: localPhotoThumbnailPath,
                 syncStatus: syncStatus,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -3719,6 +3891,7 @@ class $$RecipesTableTableManager
                 Value<String?> photoUrl = const Value.absent(),
                 Value<String?> photoPublicId = const Value.absent(),
                 Value<String?> localPhotoPath = const Value.absent(),
+                Value<String?> localPhotoThumbnailPath = const Value.absent(),
                 required String syncStatus,
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -3740,6 +3913,7 @@ class $$RecipesTableTableManager
                 photoUrl: photoUrl,
                 photoPublicId: photoPublicId,
                 localPhotoPath: localPhotoPath,
+                localPhotoThumbnailPath: localPhotoThumbnailPath,
                 syncStatus: syncStatus,
                 createdAt: createdAt,
                 updatedAt: updatedAt,

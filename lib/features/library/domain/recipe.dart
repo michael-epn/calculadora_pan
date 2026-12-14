@@ -7,17 +7,31 @@ enum RecipeMode { fromScratch, existingRecipe }
 enum YieldType { byUnit, byWeight }
 
 class RecipeIngredient {
-  const RecipeIngredient({required this.name, required this.grams});
+  const RecipeIngredient({
+    required this.name,
+    required this.grams,
+    this.originalAmount,
+    this.originalUnit,
+  });
 
   final String name;
   final double grams;
+  final double? originalAmount;
+  final String? originalUnit;
 
-  Map<String, Object?> toJson() => {'name': name, 'grams': grams};
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'grams': grams,
+    'originalAmount': originalAmount,
+    'originalUnit': originalUnit,
+  };
 
   factory RecipeIngredient.fromJson(Map<String, Object?> json) =>
       RecipeIngredient(
         name: json['name']! as String,
         grams: (json['grams']! as num).toDouble(),
+        originalAmount: (json['originalAmount'] as num?)?.toDouble(),
+        originalUnit: json['originalUnit'] as String?,
       );
 }
 
@@ -93,6 +107,7 @@ class Recipe {
     this.photoUrl,
     this.photoPublicId,
     this.localPhotoPath,
+    this.localPhotoThumbnailPath,
     this.syncStatus = SyncStatus.pendingCreate,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -116,6 +131,7 @@ class Recipe {
   final String? photoUrl;
   final String? photoPublicId;
   final String? localPhotoPath;
+  final String? localPhotoThumbnailPath;
   final SyncStatus syncStatus;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -137,6 +153,7 @@ class Recipe {
     'photoUrl': photoUrl,
     'photoPublicId': photoPublicId,
     'localPhotoPath': localPhotoPath,
+    'localPhotoThumbnailPath': localPhotoThumbnailPath,
     'syncStatus': syncStatus.name,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
@@ -171,6 +188,7 @@ class Recipe {
     photoUrl: json['photoUrl'] as String?,
     photoPublicId: json['photoPublicId'] as String?,
     localPhotoPath: json['localPhotoPath'] as String?,
+    localPhotoThumbnailPath: json['localPhotoThumbnailPath'] as String?,
     syncStatus: SyncStatus.values.byName(json['syncStatus']! as String),
     createdAt: DateTime.parse(json['createdAt']! as String),
     updatedAt: DateTime.parse(json['updatedAt']! as String),

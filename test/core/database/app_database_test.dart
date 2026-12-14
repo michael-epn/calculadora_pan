@@ -36,6 +36,45 @@ void main() {
     expect(history.last.id, 'calculation-2');
   });
 
+  test(
+    'saves a recipe and removes its calculation from recent history',
+    () async {
+      final collection = BreadCollection(name: 'Recetas');
+      final calculation = CalculationCacheItem(
+        id: 'calculation-to-save',
+        timestamp: DateTime.utc(2026, 1, 1),
+        mode: 'fromScratch',
+        inputSnapshotJson: '{}',
+        resultSnapshotJson: '{"totalMassGrams":400}',
+      );
+      await database.saveCollection(collection);
+      await database.saveCalculation(calculation);
+
+      await database.saveRecipeAndDeleteCalculation(
+        Recipe(
+          collectionId: collection.id,
+          title: 'Pan guardado',
+          mode: RecipeMode.fromScratch,
+          ingredientsList: const [RecipeIngredient(name: 'Harina', grams: 400)],
+          yieldConfig: const YieldConfig(
+            type: YieldType.byUnit,
+            targetValue: 1,
+            unit: 'g',
+          ),
+          totalMassGrams: 400,
+          localPhotoThumbnailPath: 'thumbnail.jpg',
+        ),
+        calculation.id,
+      );
+
+      expect(await database.getCalculationById(calculation.id), isNull);
+      final savedRecipe =
+          (await database.watchRecipes(collection.id).first).single;
+      expect(savedRecipe.title, 'Pan guardado');
+      expect(savedRecipe.localPhotoThumbnailPath, 'thumbnail.jpg');
+    },
+  );
+
   test('exports and imports offline collections and recipes', () async {
     final collection = BreadCollection(name: 'Recetas', userId: null);
     await database.saveCollection(collection);

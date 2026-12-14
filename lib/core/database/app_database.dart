@@ -25,6 +25,7 @@ class UserProfiles extends Table {
   TextColumn get photoUrl => text().nullable()();
   TextColumn get photoPublicId => text().nullable()();
   TextColumn get localPhotoPath => text().nullable()();
+  TextColumn get localPhotoThumbnailPath => text().nullable()();
   TextColumn get syncStatus => text()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
@@ -65,6 +66,7 @@ class Recipes extends Table {
   TextColumn get photoUrl => text().nullable()();
   TextColumn get photoPublicId => text().nullable()();
   TextColumn get localPhotoPath => text().nullable()();
+  TextColumn get localPhotoThumbnailPath => text().nullable()();
   TextColumn get syncStatus => text()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
@@ -99,7 +101,17 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (migrator) => migrator.createAll(),
+    onUpgrade: (migrator, from, to) async {
+      if (from < 2) {
+        await migrator.addColumn(recipes, recipes.localPhotoThumbnailPath);
+      }
+    },
+  );
 
   Stream<UserProfile?> watchProfile() =>
       (select(userProfiles)
@@ -172,37 +184,45 @@ class AppDatabase extends _$AppDatabase {
         ),
       );
 
-  Future<void> saveRecipe(Recipe recipe) async {
-    await transaction(() async {
-      await _insertRecipe(recipe);
+  Future<void> saveRecipe(Recipe recipe) =>
+      transaction(() => _saveRecipeInTransaction(recipe));
 
-      final collection = await (select(
-        breadCollections,
-      )..where((row) => row.id.equals(recipe.collectionId))).getSingleOrNull();
-      if (collection != null) {
-        final savedRecipes =
-            await (select(recipes)..where(
-                  (row) =>
-                      row.collectionId.equals(recipe.collectionId) &
-                      row.syncStatus.isNotValue(SyncStatus.pendingDelete.name),
-                ))
-                .get();
-        await (update(
-          breadCollections,
-        )..where((row) => row.id.equals(recipe.collectionId))).write(
-          BreadCollectionsCompanion(
-            recipeCount: Value(savedRecipes.length),
-            updatedAt: Value(DateTime.now().toUtc()),
-            syncStatus: Value(
-              collection.syncStatus == SyncStatus.pendingCreate.name
-                  ? collection.syncStatus
-                  : SyncStatus.pendingUpdate.name,
-            ),
-          ),
-        );
-      }
-    });
-  }
+  Future<void> saveRecipeAndDeleteCalculation(
+    Recipe recipe,
+    String calculationId,
+  ) => transaction(() async {
+    await _saveRecipeInTransaction(recipe);
+    await (delete(
+      calculationCache,
+    )..where((row) => row.id.equals(calculationId))).go();
+  });
+
+  Future<BreadCollection> ensureAllRecipesCollection() => transaction(() async {
+    final existing = await (select(
+      breadCollections,
+    )..where((row) => row.id.equals(allRecipesCollectionId))).getSingleOrNull();
+    if (existing != null) return _collectionFromRow(existing);
+
+    final collection = BreadCollection(
+      id: allRecipesCollectionId,
+      name: 'Todas las recetas',
+      syncStatus: SyncStatus.pendingCreate,
+    );
+    await into(breadCollections).insert(
+      BreadCollectionsCompanion.insert(
+        id: collection.id,
+        userId: const Value(null),
+        name: collection.name,
+        recipeCount: const Value(0),
+        syncStatus: collection.syncStatus.name,
+        createdAt: collection.createdAt,
+        updatedAt: collection.updatedAt,
+      ),
+    );
+    return collection;
+  });
+
+  static const allRecipesCollectionId = '00000000-0000-4000-8000-000000000001';
 
   Future<void> saveCalculation(CalculationCacheItem item) async {
     await transaction(() async {
@@ -225,6 +245,17 @@ class AppDatabase extends _$AppDatabase {
         )..where((row) => row.id.isIn(expiredIds))).go();
       }
     });
+  }
+
+  Future<CalculationCacheItem?> getCalculationById(String id) async {
+    final row = await (select(
+      calculationCache,
+    )..where((entry) => entry.id.equals(id))).getSingleOrNull();
+    return row == null ? null : _cacheItemFromRow(row);
+  }
+
+  Future<void> deleteCalculation(String id) async {
+    await (delete(calculationCache)..where((row) => row.id.equals(id))).go();
   }
 
   Future<AppExportDto> exportData() async {
@@ -339,11 +370,42 @@ class AppDatabase extends _$AppDatabase {
           photoUrl: Value(recipe.photoUrl),
           photoPublicId: Value(recipe.photoPublicId),
           localPhotoPath: Value(recipe.localPhotoPath),
+          localPhotoThumbnailPath: Value(recipe.localPhotoThumbnailPath),
           syncStatus: recipe.syncStatus.name,
           createdAt: recipe.createdAt,
           updatedAt: recipe.updatedAt,
         ),
       );
+
+  Future<void> _saveRecipeInTransaction(Recipe recipe) async {
+    await _insertRecipe(recipe);
+
+    final collection = await (select(
+      breadCollections,
+    )..where((row) => row.id.equals(recipe.collectionId))).getSingleOrNull();
+    if (collection == null) return;
+
+    final savedRecipes =
+        await (select(recipes)..where(
+              (row) =>
+                  row.collectionId.equals(recipe.collectionId) &
+                  row.syncStatus.isNotValue(SyncStatus.pendingDelete.name),
+            ))
+            .get();
+    await (update(
+      breadCollections,
+    )..where((row) => row.id.equals(recipe.collectionId))).write(
+      BreadCollectionsCompanion(
+        recipeCount: Value(savedRecipes.length),
+        updatedAt: Value(DateTime.now().toUtc()),
+        syncStatus: Value(
+          collection.syncStatus == SyncStatus.pendingCreate.name
+              ? collection.syncStatus
+              : SyncStatus.pendingUpdate.name,
+        ),
+      ),
+    );
+  }
 
   Future<void> markCollectionDeleted(String id) async {
     await (update(breadCollections)..where((row) => row.id.equals(id))).write(
@@ -408,6 +470,7 @@ class AppDatabase extends _$AppDatabase {
     photoUrl: row.photoUrl,
     photoPublicId: row.photoPublicId,
     localPhotoPath: row.localPhotoPath,
+    localPhotoThumbnailPath: row.localPhotoThumbnailPath,
     syncStatus: SyncStatus.values.byName(row.syncStatus),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

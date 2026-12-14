@@ -288,6 +288,8 @@ class DoughDivisionResult {
 class CalculatorEngine {
   const CalculatorEngine();
 
+  bool detectsBaseFlourName(String name) => _isLikelyBaseFlour(name);
+
   BreadCreationResult calculateBreadCreation(BreadCreationInput input) {
     _requirePositiveFinite(input.mainFlourGrams, 'La harina principal');
     _requireRange(input.saltPercent, 1.5, 2, 'La sal');
