@@ -1,11 +1,16 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../features/account/presentation/account_page.dart';
+import '../../features/account/presentation/auth_page.dart';
+import '../../features/account/presentation/guest_data_link_prompt.dart';
+import '../../features/account/presentation/welcome_page.dart';
+import '../providers.dart';
 import '../../features/calculator/presentation/calculator_page.dart';
 import '../../features/library/presentation/library_browser_page.dart';
 import '../../features/library/presentation/library_page.dart';
@@ -14,10 +19,27 @@ import '../../features/library/presentation/recipe_detail_page.dart';
 import '../../features/calculator/presentation/recipe_registration_page.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
+  final preferences = ref.watch(sharedPreferencesProvider);
   final router = GoRouter(
-    initialLocation: '/calculator',
+    initialLocation:
+        preferences.getBool('onboardingComplete') == true ||
+            FirebaseAuth.instance.currentUser != null
+        ? '/calculator'
+        : '/welcome',
     routes: [
-      GoRoute(path: '/', redirect: (context, state) => '/calculator'),
+      GoRoute(path: '/', redirect: (context, state) => '/welcome'),
+      GoRoute(
+        path: '/welcome',
+        builder: (context, state) => const WelcomePage(),
+      ),
+      GoRoute(
+        path: '/auth/sign-in',
+        builder: (context, state) => const AuthPage(createAccount: false),
+      ),
+      GoRoute(
+        path: '/auth/sign-up',
+        builder: (context, state) => const AuthPage(createAccount: true),
+      ),
       ShellRoute(
         builder: (context, state, child) => AppNavigationShell(child: child),
         routes: [
@@ -63,16 +85,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-class AppNavigationShell extends StatefulWidget {
+class AppNavigationShell extends ConsumerStatefulWidget {
   const AppNavigationShell({required this.child, super.key});
 
   final Widget child;
 
   @override
-  State<AppNavigationShell> createState() => _AppNavigationShellState();
+  ConsumerState<AppNavigationShell> createState() => _AppNavigationShellState();
 }
 
-class _AppNavigationShellState extends State<AppNavigationShell> {
+class _AppNavigationShellState extends ConsumerState<AppNavigationShell> {
   String? _currentPath;
   bool? _screenShouldStayAwake;
 
@@ -98,6 +120,23 @@ class _AppNavigationShellState extends State<AppNavigationShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(authStateProvider, (previous, next) {
+      final user = next.asData?.value;
+      if (user == null) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(
+            GuestDataLinkPrompt.offer(
+              context,
+              user.uid,
+              ref.read(appDatabaseProvider),
+              onLinked: () =>
+                  ref.read(offlineSyncCoordinatorProvider).synchronize(),
+            ),
+          );
+        }
+      });
+    });
     final path = GoRouterState.of(context).uri.path;
     final selectedIndex = path == '/account'
         ? 2

@@ -152,6 +152,30 @@ class AppDatabase extends _$AppDatabase {
           .watchSingleOrNull()
           .map((row) => row == null ? null : _profileFromRow(row));
 
+  Stream<UserProfile?> watchProfileForUser(String? userId) =>
+      (select(userProfiles)
+            ..where(
+              (row) => userId == null
+                  ? row.userId.isNull()
+                  : row.userId.equals(userId),
+            )
+            ..orderBy([(row) => OrderingTerm.desc(row.updatedAt)])
+            ..limit(1))
+          .watchSingleOrNull()
+          .map((row) => row == null ? null : _profileFromRow(row));
+
+  Future<UserProfile?> getProfileForUser(String? userId) =>
+      (select(userProfiles)
+            ..where(
+              (row) => userId == null
+                  ? row.userId.isNull()
+                  : row.userId.equals(userId),
+            )
+            ..orderBy([(row) => OrderingTerm.desc(row.updatedAt)])
+            ..limit(1))
+          .getSingleOrNull()
+          .then((row) => row == null ? null : _profileFromRow(row));
+
   Stream<List<BreadCollection>> watchCollections() =>
       (select(breadCollections)
             ..where(
@@ -200,7 +224,13 @@ class AppDatabase extends _$AppDatabase {
           .watch()
           .map((rows) => rows.map(_cacheItemFromRow).toList());
 
-  Future<void> saveProfile(UserProfile profile) async {
+  Future<void> saveProfile(UserProfile profile) => transaction(() async {
+    final previous = await (select(
+      userProfiles,
+    )..where((row) => row.id.equals(profile.id))).getSingleOrNull();
+    if (previous != null && previous.photoPublicId != profile.photoPublicId) {
+      await _enqueueCloudinaryDeletion(previous.photoPublicId);
+    }
     await into(userProfiles).insertOnConflictUpdate(
       UserProfilesCompanion.insert(
         id: profile.id,
@@ -212,12 +242,241 @@ class AppDatabase extends _$AppDatabase {
         photoUrl: Value(profile.photoUrl),
         photoPublicId: Value(profile.photoPublicId),
         localPhotoPath: Value(profile.localPhotoPath),
+        localPhotoThumbnailPath: Value(profile.localPhotoThumbnailPath),
         syncStatus: profile.syncStatus.name,
         createdAt: profile.createdAt,
         updatedAt: profile.updatedAt,
       ),
     );
+  });
+
+  Future<bool> hasGuestLibraryData() async {
+    final collectionCount =
+        await (selectOnly(breadCollections)
+              ..addColumns([breadCollections.id.count()])
+              ..where(
+                breadCollections.userId.isNull() &
+                    breadCollections.id.isNotValue(allRecipesCollectionId) &
+                    breadCollections.syncStatus.isNotValue(
+                      SyncStatus.pendingDelete.name,
+                    ),
+              ))
+            .map((row) => row.read(breadCollections.id.count()) ?? 0)
+            .getSingle();
+    if (collectionCount > 0) return true;
+    final recipeCount =
+        await (selectOnly(recipes)
+              ..addColumns([recipes.id.count()])
+              ..where(
+                recipes.userId.isNull() &
+                    recipes.syncStatus.isNotValue(
+                      SyncStatus.pendingDelete.name,
+                    ),
+              ))
+            .map((row) => row.read(recipes.id.count()) ?? 0)
+            .getSingle();
+    return recipeCount > 0;
   }
+
+  Future<void> linkGuestDataToUser(String uid) => transaction(() async {
+    final now = DateTime.now().toUtc();
+    final guestCollections =
+        await (select(breadCollections)..where(
+              (row) =>
+                  row.userId.isNull() &
+                  row.id.isNotValue(allRecipesCollectionId),
+            ))
+            .get();
+    for (final collection in guestCollections) {
+      await (update(
+        breadCollections,
+      )..where((row) => row.id.equals(collection.id))).write(
+        BreadCollectionsCompanion(
+          userId: Value(uid),
+          syncStatus: Value(
+            collection.syncStatus == SyncStatus.pendingDelete.name
+                ? collection.syncStatus
+                : SyncStatus.pendingCreate.name,
+          ),
+          updatedAt: Value(
+            collection.syncStatus == SyncStatus.pendingDelete.name
+                ? collection.updatedAt
+                : now,
+          ),
+        ),
+      );
+    }
+    final guestRecipes = await (select(
+      recipes,
+    )..where((row) => row.userId.isNull())).get();
+    for (final recipe in guestRecipes) {
+      await (update(recipes)..where((row) => row.id.equals(recipe.id))).write(
+        RecipesCompanion(
+          userId: Value(uid),
+          syncStatus: Value(
+            recipe.syncStatus == SyncStatus.pendingDelete.name
+                ? recipe.syncStatus
+                : SyncStatus.pendingCreate.name,
+          ),
+          updatedAt: Value(
+            recipe.syncStatus == SyncStatus.pendingDelete.name
+                ? recipe.updatedAt
+                : now,
+          ),
+        ),
+      );
+    }
+    await (update(userProfiles)..where((row) => row.userId.isNull())).write(
+      UserProfilesCompanion(
+        uid: Value(uid),
+        userId: Value(uid),
+        syncStatus: Value(SyncStatus.pendingUpdate.name),
+        updatedAt: Value(now),
+      ),
+    );
+  });
+
+  Future<List<BreadCollection>> getCollectionsForSync(String uid) async =>
+      (await (select(
+            breadCollections,
+          )..where((row) => row.userId.equals(uid))).get())
+          .map(_collectionFromRow)
+          .toList();
+
+  Future<List<Recipe>> getRecipesForSync(String uid) async =>
+      (await (select(recipes)..where((row) => row.userId.equals(uid))).get())
+          .map(_recipeFromRow)
+          .toList();
+
+  Future<void> saveSyncedCollection(BreadCollection collection) =>
+      into(breadCollections).insertOnConflictUpdate(
+        BreadCollectionsCompanion.insert(
+          id: collection.id,
+          userId: Value(collection.userId),
+          name: collection.name,
+          recipeCount: Value(collection.recipeCount),
+          syncStatus: SyncStatus.synced.name,
+          createdAt: collection.createdAt,
+          updatedAt: collection.updatedAt,
+        ),
+      );
+
+  Future<void> saveSyncedRecipe(Recipe recipe) => transaction(() async {
+    final previous = await (select(
+      recipes,
+    )..where((row) => row.id.equals(recipe.id))).getSingleOrNull();
+    final syncedRecipe = Recipe(
+      id: recipe.id,
+      userId: recipe.userId,
+      collectionId: recipe.collectionId,
+      title: recipe.title,
+      notes: recipe.notes,
+      mode: recipe.mode,
+      ingredientsList: recipe.ingredientsList,
+      prefermentData: recipe.prefermentData,
+      yieldConfig: recipe.yieldConfig,
+      portioningConfig: recipe.portioningConfig,
+      totalMassGrams: recipe.totalMassGrams,
+      latitude: recipe.latitude,
+      longitude: recipe.longitude,
+      locationName: recipe.locationName,
+      photoUrl: recipe.photoUrl,
+      photoPublicId: recipe.photoPublicId,
+      localPhotoPath: recipe.localPhotoPath,
+      localPhotoThumbnailPath: recipe.localPhotoThumbnailPath,
+      syncStatus: SyncStatus.synced,
+      createdAt: recipe.createdAt,
+      updatedAt: recipe.updatedAt,
+    );
+    await _insertRecipe(syncedRecipe);
+    final collectionIds = <String>{
+      if (previous?.collectionId != null) previous!.collectionId!,
+      if (syncedRecipe.collectionId != null) syncedRecipe.collectionId!,
+    };
+    for (final collectionId in collectionIds) {
+      await _refreshSyncedCollectionCount(collectionId);
+    }
+  });
+
+  Future<void> removeSyncedRecipe(String id) => transaction(() async {
+    final recipe = await (select(
+      recipes,
+    )..where((row) => row.id.equals(id))).getSingleOrNull();
+    await (delete(recipes)..where((row) => row.id.equals(id))).go();
+    if (recipe?.collectionId case final collectionId?) {
+      await _refreshSyncedCollectionCount(collectionId);
+    }
+  });
+
+  Future<void> removeSyncedCollection(String id) =>
+      (delete(breadCollections)..where((row) => row.id.equals(id))).go();
+
+  Future<void> clearLocalAccountData() => transaction(() async {
+    await delete(userProfiles).go();
+    await delete(recipes).go();
+    await (delete(
+      breadCollections,
+    )..where((row) => row.id.isNotValue(allRecipesCollectionId))).go();
+    await delete(calculationCache).go();
+  });
+
+  Future<void> detachAccountDataAsGuest() => transaction(() async {
+    final now = DateTime.now().toUtc();
+    final accountCollections =
+        await (select(breadCollections)..where(
+              (row) =>
+                  row.userId.isNotNull() &
+                  row.id.isNotValue(allRecipesCollectionId),
+            ))
+            .get();
+    for (final collection in accountCollections) {
+      await (update(
+        breadCollections,
+      )..where((row) => row.id.equals(collection.id))).write(
+        BreadCollectionsCompanion(
+          userId: const Value(null),
+          syncStatus: Value(
+            collection.syncStatus == SyncStatus.pendingDelete.name
+                ? collection.syncStatus
+                : SyncStatus.pendingCreate.name,
+          ),
+          updatedAt: Value(
+            collection.syncStatus == SyncStatus.pendingDelete.name
+                ? collection.updatedAt
+                : now,
+          ),
+        ),
+      );
+    }
+    final accountRecipes = await (select(
+      recipes,
+    )..where((row) => row.userId.isNotNull())).get();
+    for (final recipe in accountRecipes) {
+      await (update(recipes)..where((row) => row.id.equals(recipe.id))).write(
+        RecipesCompanion(
+          userId: const Value(null),
+          syncStatus: Value(
+            recipe.syncStatus == SyncStatus.pendingDelete.name
+                ? recipe.syncStatus
+                : SyncStatus.pendingCreate.name,
+          ),
+          updatedAt: Value(
+            recipe.syncStatus == SyncStatus.pendingDelete.name
+                ? recipe.updatedAt
+                : now,
+          ),
+        ),
+      );
+    }
+    await (update(userProfiles)..where((row) => row.userId.isNotNull())).write(
+      UserProfilesCompanion(
+        uid: const Value('guest'),
+        userId: const Value(null),
+        syncStatus: Value(SyncStatus.pendingCreate.name),
+        updatedAt: Value(now),
+      ),
+    );
+  });
 
   Future<void> saveCollection(BreadCollection collection) {
     if (collection.id == allRecipesCollectionId) {
@@ -378,6 +637,9 @@ class AppDatabase extends _$AppDatabase {
     pendingCloudinaryDeletions,
   )..where((row) => row.id.equals(id))).go();
 
+  Future<void> enqueueCloudinaryDeletion(String publicId) =>
+      _enqueueCloudinaryDeletion(publicId);
+
   Future<void> recordCloudinaryDeletionFailure(String id, String error) async {
     final row = await (select(
       pendingCloudinaryDeletions,
@@ -465,6 +727,7 @@ class AppDatabase extends _$AppDatabase {
             photoUrl: Value(profile.photoUrl),
             photoPublicId: Value(profile.photoPublicId),
             localPhotoPath: Value(profile.localPhotoPath),
+            localPhotoThumbnailPath: Value(profile.localPhotoThumbnailPath),
             syncStatus: profile.syncStatus.name,
             createdAt: profile.createdAt,
             updatedAt: profile.updatedAt,
@@ -602,6 +865,24 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  Future<void> _refreshSyncedCollectionCount(String collectionId) async {
+    final countExpression = recipes.id.count();
+    final count =
+        await (selectOnly(recipes)
+              ..addColumns([countExpression])
+              ..where(
+                recipes.collectionId.equals(collectionId) &
+                    recipes.syncStatus.isNotValue(
+                      SyncStatus.pendingDelete.name,
+                    ),
+              ))
+            .map((row) => row.read(countExpression) ?? 0)
+            .getSingle();
+    await (update(breadCollections)
+          ..where((row) => row.id.equals(collectionId)))
+        .write(BreadCollectionsCompanion(recipeCount: Value(count)));
+  }
+
   Future<void> _enqueueCloudinaryDeletion(String? publicId) async {
     if (publicId == null || publicId.isEmpty) return;
     await into(pendingCloudinaryDeletions).insert(
@@ -632,6 +913,7 @@ class AppDatabase extends _$AppDatabase {
     photoUrl: row.photoUrl,
     photoPublicId: row.photoPublicId,
     localPhotoPath: row.localPhotoPath,
+    localPhotoThumbnailPath: row.localPhotoThumbnailPath,
     syncStatus: SyncStatus.values.byName(row.syncStatus),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

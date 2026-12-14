@@ -1,9 +1,15 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/sync_status.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/theme_controller.dart';
+import '../../calculator/data/recipe_photo_compressor.dart';
 import '../domain/user_profile.dart';
 
 class AccountPage extends ConsumerStatefulWidget {
@@ -18,8 +24,13 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _bakeryController = TextEditingController();
-  bool _profileLoaded = false;
+  final _imagePicker = ImagePicker();
+  final _photoCompressor = RecipePhotoCompressor();
+  String? _loadedProfileKey;
+  ProcessedRecipePhoto? _newPhoto;
+  bool _removePhoto = false;
   bool _saving = false;
+  bool _processingPhoto = false;
 
   @override
   void dispose() {
@@ -29,23 +40,82 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     super.dispose();
   }
 
+  Future<void> _pickPhoto() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              minTileHeight: 48,
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Tomar fotografía'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              minTileHeight: 48,
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Elegir de la galería'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    setState(() => _processingPhoto = true);
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: source,
+        requestFullMetadata: false,
+      );
+      if (picked == null || !mounted) return;
+      final photo = await _photoCompressor.compress(picked.path);
+      if (mounted) {
+        setState(() {
+          _newPhoto = photo;
+          _removePhoto = false;
+        });
+      }
+    } on PlatformException catch (error) {
+      _showMessage(
+        'No se pudo acceder a la fotografía: ${error.message ?? error.code}',
+      );
+    } on Exception catch (error) {
+      _showMessage('No se pudo procesar la fotografía: $error');
+    } finally {
+      if (mounted) setState(() => _processingPhoto = false);
+    }
+  }
+
   Future<void> _saveProfile(UserProfile? profile) async {
     if (!_formKey.currentState!.validate()) return;
+    final user = ref.read(firebaseAuthProvider).currentUser;
     setState(() => _saving = true);
     final now = DateTime.now().toUtc();
     final updatedProfile = UserProfile(
       id: profile?.id,
-      uid: profile?.uid ?? 'guest',
-      userId: profile?.userId,
+      uid: user?.uid ?? 'guest',
+      userId: user?.uid,
       fullName: _nameController.text.trim(),
       phone: _phoneController.text.trim(),
       bakeryName: _bakeryController.text.trim().isEmpty
           ? null
           : _bakeryController.text.trim(),
-      photoUrl: profile?.photoUrl,
-      photoPublicId: profile?.photoPublicId,
-      localPhotoPath: profile?.localPhotoPath,
-      syncStatus: profile == null
+      photoUrl: _newPhoto != null || _removePhoto ? null : profile?.photoUrl,
+      photoPublicId: _newPhoto != null || _removePhoto
+          ? null
+          : profile?.photoPublicId,
+      localPhotoPath:
+          _newPhoto?.imagePath ??
+          (_removePhoto ? null : profile?.localPhotoPath),
+      localPhotoThumbnailPath:
+          _newPhoto?.thumbnailPath ??
+          (_removePhoto ? null : profile?.localPhotoThumbnailPath),
+      syncStatus: user == null
+          ? SyncStatus.synced
+          : profile == null
           ? SyncStatus.pendingCreate
           : SyncStatus.pendingUpdate,
       createdAt: profile?.createdAt,
@@ -53,52 +123,213 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     );
     try {
       await ref.read(appDatabaseProvider).saveProfile(updatedProfile);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Perfil guardado en este dispositivo.')),
-        );
-      }
+      ref.read(requestSynchronizationProvider)();
+      _newPhoto = null;
+      _removePhoto = false;
+      if (mounted) _showMessage('Perfil guardado en este dispositivo.');
     } on Exception catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo guardar el perfil: $error')),
-        );
-      }
+      _showMessage('No se pudo guardar el perfil: $error');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
+  Future<void> _signOut() async {
+    final shouldClear = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cerrar sesión'),
+        content: const Text(
+          '¿Qué deseas hacer con los datos guardados en este dispositivo?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Conservar como invitado'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Limpiar este dispositivo'),
+          ),
+        ],
+      ),
+    );
+    if (shouldClear == null || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      final sync = ref.read(offlineSyncCoordinatorProvider);
+      await sync.pause();
+      await ref.read(firebaseAuthServiceProvider).signOut();
+      final database = ref.read(appDatabaseProvider);
+      if (shouldClear) {
+        await database.clearLocalAccountData();
+      } else {
+        await database.detachAccountDataAsGuest();
+      }
+      await ref
+          .read(sharedPreferencesProvider)
+          .setBool('onboardingComplete', false);
+      sync.resume();
+      if (mounted) context.go('/welcome');
+    } on Exception catch (error) {
+      ref.read(offlineSyncCoordinatorProvider).resume();
+      _showMessage('No se pudo cerrar sesión: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  String? _validatePhone(String? value) {
+    final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 7 || digits.length > 15) {
+      return 'Ingresa un teléfono válido (7 a 15 dígitos).';
+    }
+    return null;
+  }
+
+  ImageProvider<Object>? _profileImage(UserProfile? profile) {
+    final path =
+        _newPhoto?.imagePath ?? (_removePhoto ? null : profile?.localPhotoPath);
+    if (path != null && File(path).existsSync()) return FileImage(File(path));
+    if (!_removePhoto && _newPhoto == null && profile?.photoUrl != null) {
+      return NetworkImage(profile!.photoUrl!);
+    }
+    return null;
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final currentUser = ref.watch(authStateProvider).asData?.value;
     final profileState = ref.watch(userProfileProvider);
     final profile = profileState.when(
       data: (value) {
-        if (!_profileLoaded) {
-          _nameController.text = value?.fullName ?? '';
-          _phoneController.text = value?.phone ?? '';
+        final key = value?.id ?? 'empty:${currentUser?.uid ?? 'guest'}';
+        if (_loadedProfileKey != key) {
+          _nameController.text =
+              value?.fullName ?? currentUser?.displayName ?? '';
+          _phoneController.text =
+              value?.phone ?? currentUser?.phoneNumber ?? '';
           _bakeryController.text = value?.bakeryName ?? '';
-          _profileLoaded = true;
+          _newPhoto = null;
+          _removePhoto = false;
+          _loadedProfileKey = key;
         }
         return value;
       },
       error: (error, _) {
-        _profileLoaded = true;
+        _loadedProfileKey ??= 'error';
         return null;
       },
       loading: () => null,
     );
     final selectedTheme = ref.watch(themeModeProvider);
+    final image = _profileImage(profile);
+    final initial = _nameController.text.trim().isEmpty
+        ? '?'
+        : _nameController.text.trim().characters.first.toUpperCase();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Cuenta')),
+      appBar: AppBar(
+        title: const Text('Cuenta'),
+        actions: [
+          if (currentUser != null)
+            IconButton(
+              tooltip: 'Cerrar sesión',
+              onPressed: _saving ? null : _signOut,
+              icon: const Icon(Icons.logout),
+            ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          if (currentUser == null) ...[
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Estás usando la aplicación como invitado. Tus datos se '
+                  'guardan localmente y no requieren conexión.',
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: () => context.push('/auth/sign-in'),
+              child: const Text('Iniciar sesión'),
+            ),
+            OutlinedButton(
+              onPressed: () => context.push('/auth/sign-up'),
+              child: const Text('Crear cuenta'),
+            ),
+            const SizedBox(height: 20),
+          ] else ...[
+            Text(
+              'Sesión iniciada: ${currentUser.email ?? currentUser.displayName ?? currentUser.uid}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 16),
+          ],
           Text('Perfil', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
           if (profileState.hasError)
-            Text('No se pudo cargar el perfil: ${profileState.error}'),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text('No se pudo cargar el perfil: ${profileState.error}'),
+            ),
+          const SizedBox(height: 12),
+          Center(
+            child: Column(
+              children: [
+                CircleAvatar(
+                  radius: 48,
+                  backgroundImage: image,
+                  child: image == null
+                      ? Text(initial, style: const TextStyle(fontSize: 32))
+                      : null,
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _processingPhoto || _saving
+                          ? null
+                          : _pickPhoto,
+                      icon: const Icon(Icons.add_a_photo_outlined),
+                      label: Text(
+                        _processingPhoto ? 'Comprimiendo…' : 'Cambiar foto',
+                      ),
+                    ),
+                    if (profile?.photoUrl != null ||
+                        profile?.localPhotoPath != null ||
+                        _newPhoto != null)
+                      TextButton(
+                        onPressed: _saving
+                            ? null
+                            : () => setState(() {
+                                _newPhoto = null;
+                                _removePhoto = true;
+                              }),
+                        child: const Text('Quitar foto'),
+                      ),
+                  ],
+                ),
+                const Text('La foto se comprime antes de guardarse y subirse.'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
           Form(
             key: _formKey,
             child: Column(
@@ -106,11 +337,11 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                 TextFormField(
                   controller: _nameController,
                   decoration: const InputDecoration(
-                    labelText: 'Nombre completo',
+                    labelText: 'Nombre y apellido',
                   ),
                   textCapitalization: TextCapitalization.words,
                   validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Ingresa tu nombre.'
+                      ? 'Ingresa tu nombre y apellido.'
                       : null,
                 ),
                 const SizedBox(height: 12),
@@ -118,9 +349,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                   controller: _phoneController,
                   decoration: const InputDecoration(labelText: 'Teléfono'),
                   keyboardType: TextInputType.phone,
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Ingresa un teléfono.'
-                      : null,
+                  validator: _validatePhone,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -133,8 +362,11 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
+                  height: 48,
                   child: FilledButton(
-                    onPressed: _saving ? null : () => _saveProfile(profile),
+                    onPressed: _saving || _processingPhoto
+                        ? null
+                        : () => _saveProfile(profile),
                     child: Text(_saving ? 'Guardando…' : 'Guardar perfil'),
                   ),
                 ),

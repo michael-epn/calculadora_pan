@@ -196,6 +196,7 @@ class _RecipeEditPageState extends ConsumerState<RecipeEditPage> {
         updatedAt: DateTime.now().toUtc(),
       );
       await ref.read(appDatabaseProvider).saveRecipe(updated);
+      ref.read(requestSynchronizationProvider)();
       if (mounted) context.pop();
     } on Exception catch (error) {
       _showMessage('No se pudo guardar la receta: $error');

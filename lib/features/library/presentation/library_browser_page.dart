@@ -71,10 +71,12 @@ class _LibraryBrowserPageState extends ConsumerState<LibraryBrowserPage> {
 
     try {
       final collection = BreadCollection(
+        userId: ref.read(firebaseAuthProvider).currentUser?.uid,
         name: name,
         syncStatus: SyncStatus.pendingCreate,
       );
       await ref.read(appDatabaseProvider).saveCollection(collection);
+      ref.read(requestSynchronizationProvider)();
       if (mounted) setState(() => _selectedCollectionId = collection.id);
     } on Exception catch (error) {
       _showMessage('No se pudo crear la colección: $error');
@@ -128,6 +130,7 @@ class _LibraryBrowserPageState extends ConsumerState<LibraryBrowserPage> {
               updatedAt: DateTime.now().toUtc(),
             ),
           );
+      ref.read(requestSynchronizationProvider)();
     } on Exception catch (error) {
       _showMessage('No se pudo renombrar la colección: $error');
     }
@@ -171,6 +174,7 @@ class _LibraryBrowserPageState extends ConsumerState<LibraryBrowserPage> {
       await ref
           .read(appDatabaseProvider)
           .deleteCollection(collection.id, deleteRecipes: deleteRecipes);
+      ref.read(requestSynchronizationProvider)();
       if (mounted && _selectedCollectionId == collection.id) {
         setState(
           () => _selectedCollectionId = AppDatabase.allRecipesCollectionId,

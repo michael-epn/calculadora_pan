@@ -13,6 +13,7 @@ class UserProfile {
     this.photoUrl,
     this.photoPublicId,
     this.localPhotoPath,
+    this.localPhotoThumbnailPath,
     this.syncStatus = SyncStatus.pendingCreate,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -29,6 +30,7 @@ class UserProfile {
   final String? photoUrl;
   final String? photoPublicId;
   final String? localPhotoPath;
+  final String? localPhotoThumbnailPath;
   final SyncStatus syncStatus;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -43,6 +45,7 @@ class UserProfile {
     'photoUrl': photoUrl,
     'photoPublicId': photoPublicId,
     'localPhotoPath': localPhotoPath,
+    'localPhotoThumbnailPath': localPhotoThumbnailPath,
     'syncStatus': syncStatus.name,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
@@ -58,6 +61,7 @@ class UserProfile {
     photoUrl: json['photoUrl'] as String?,
     photoPublicId: json['photoPublicId'] as String?,
     localPhotoPath: json['localPhotoPath'] as String?,
+    localPhotoThumbnailPath: json['localPhotoThumbnailPath'] as String?,
     syncStatus: SyncStatus.values.byName(json['syncStatus']! as String),
     createdAt: DateTime.parse(json['createdAt']! as String),
     updatedAt: DateTime.parse(json['updatedAt']! as String),

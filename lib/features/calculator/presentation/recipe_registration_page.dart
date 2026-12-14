@@ -126,6 +126,7 @@ class _RecipeRegistrationPageState
       final yieldData = Map<String, Object?>.from(input['yield']! as Map);
       final prefermentJson = result['preferment'] as Map?;
       final recipe = Recipe(
+        userId: ref.read(firebaseAuthProvider).currentUser?.uid,
         collectionId: _collectionId == AppDatabase.allRecipesCollectionId
             ? null
             : _collectionId,
@@ -159,6 +160,7 @@ class _RecipeRegistrationPageState
       await ref
           .read(appDatabaseProvider)
           .saveRecipeAndDeleteCalculation(recipe, calculation.id);
+      ref.read(requestSynchronizationProvider)();
       if (mounted) {
         context.go(
           '/collection/${_collectionId == AppDatabase.allRecipesCollectionId ? AppDatabase.allRecipesCollectionId : _collectionId}',

@@ -16,6 +16,15 @@
 	<string>6.0</string>
 	<key>CFBundleName</key>
 	<string>Calculadora de Pan</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.1078645066259-21iam7c7g70ugmtpisn8hu4jergchg3v</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>La cámara se usa para adjuntar una fotografía opcional a una receta.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

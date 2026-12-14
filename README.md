@@ -12,7 +12,7 @@ lib/
     router/        GoRouter y navegación principal
     theme/         Temas accesibles y preferencia persistente
   features/
-    account/       Perfil local
+    account/       Firebase Auth, perfil local y sincronización
     calculator/    Cálculo local e historial limitado
     library/       Colecciones y recetas locales
 ```
@@ -38,16 +38,44 @@ sin categoría de densidad conocida se debe aportar su densidad en g/ml.
 ## Configuración
 
 1. Instala las dependencias con `flutter pub get`.
-2. Copia `.env.example` a `.env` para preparar futuras integraciones externas.
-   No se deben incluir credenciales reales en el repositorio.
-3. Ejecuta `dart run build_runner build` para regenerar el código de Drift
+2. Copia `.env.example` a `.env` y completa solo las tres variables públicas.
+   Ejecuta Flutter pasando dichas variables de forma filtrada con
+   `dart run tool/flutter_with_env.dart run` (o `build apk`). El script ignora
+   todas las claves distintas de Cloudinary cloud name, unsigned upload preset
+   y Google Web Client ID. No agregues API keys ni API secrets a la app.
+3. Configura Firebase Auth (Email/Password y Google), Firestore y los archivos
+   de configuración de Firebase para las plataformas destino. Activa la API
+   de Google Drive y configura la pantalla de consentimiento para el scope
+   `drive.file`; iOS necesita el URL scheme reverso del iOS OAuth Client ID.
+4. Ejecuta `dart run build_runner build` para regenerar el código de Drift
    después de cambiar las tablas.
-4. Ejecuta `flutter run`.
+5. Ejecuta `flutter run` si no necesitas las variables externas, o usa el
+   script del paso 2 para probar autenticación Google y cargas a Cloudinary.
 
 El modo Claro/Oscuro/Sistema se guarda con SharedPreferences. La pantalla se
 mantiene activa en Calculadora y en la lectura de recetas y se libera al salir.
 El diseño mantiene los controles táctiles principales con un mínimo de 48 dp y
 las pantallas de contenido se pueden desplazar en dispositivos estrechos.
+
+## Cuenta y sincronización offline-first
+
+En el primer inicio se puede iniciar sesión, crear una cuenta o continuar como
+invitado. Invitados pueden usar la calculadora y la librería localmente. Al
+autenticarse, si existen recetas/colecciones locales sin propietario, se ofrece
+vincularlas a la cuenta. Auth Email/Password incluye recuperación de contraseña;
+Google solicita `email`, `profile` y `drive.file`.
+
+El sincronizador se activa con una sesión Firebase y conectividad. Usa
+`users/{uid}`, `users/{uid}/collections` y `users/{uid}/recipes`; compara
+`updatedAt`, conserva las fotos locales y actualiza `syncStatus`. Las fotos se
+suben mediante unsigned upload preset. El `.env` nunca se empaqueta: el script
+de Flutter solo pasa las tres claves públicas permitidas. Las reglas de
+Firestore limitan cada usuario a su propio UID y se pueden desplegar con
+`firebase deploy --only firestore:rules`.
+
+Al cerrar sesión se puede limpiar el contenido de SQLite del dispositivo o
+conservarlo como invitado. La cola de eliminaciones Cloudinary se conserva para
+reintentar el borrado cuando haya una cuenta autenticada.
 
 ## Librería y limpieza de imágenes
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/database/app_database.dart';
@@ -11,13 +12,17 @@ class CloudinaryDeletionProcessor {
     required this._database,
     Connectivity? connectivity,
     FirebaseFunctions? functions,
+    FirebaseAuth? auth,
   }) : _connectivity = connectivity ?? Connectivity(),
-       _functions = functions ?? FirebaseFunctions.instance;
+       _functions = functions ?? FirebaseFunctions.instance,
+       _auth = auth ?? FirebaseAuth.instance;
 
   final AppDatabase _database;
   final Connectivity _connectivity;
   final FirebaseFunctions _functions;
+  final FirebaseAuth _auth;
   StreamSubscription<List<ConnectivityResult>>? _subscription;
+  StreamSubscription<User?>? _authSubscription;
   Timer? _retryTimer;
   bool _isDraining = false;
   bool _drainAgain = false;
@@ -34,6 +39,14 @@ class CloudinaryDeletionProcessor {
         debugPrint('Cloudinary deletion connectivity stream failed: $error');
       },
     );
+    _authSubscription ??= _auth.authStateChanges().listen(
+      (user) {
+        if (user != null) unawaited(_retryIfConnected());
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('Cloudinary deletion auth stream failed: $error');
+      },
+    );
     _retryTimer ??= Timer.periodic(
       const Duration(minutes: 1),
       (_) => unawaited(_retryIfConnected()),
@@ -46,10 +59,11 @@ class CloudinaryDeletionProcessor {
     _disposed = true;
     _retryTimer?.cancel();
     await _subscription?.cancel();
+    await _authSubscription?.cancel();
   }
 
   Future<void> _retryIfConnected() async {
-    if (_disposed) return;
+    if (_disposed || _auth.currentUser == null) return;
     try {
       final results = await _connectivity.checkConnectivity();
       if (results.any((result) => result != ConnectivityResult.none)) {
@@ -61,7 +75,7 @@ class CloudinaryDeletionProcessor {
   }
 
   Future<void> _drain() async {
-    if (_disposed) return;
+    if (_disposed || _auth.currentUser == null) return;
     if (_isDraining) {
       _drainAgain = true;
       return;

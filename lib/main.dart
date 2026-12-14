@@ -39,6 +39,7 @@ class MainApp extends ConsumerWidget {
     final themeMode = ref.watch(themeModeProvider);
     final router = ref.watch(appRouterProvider);
     ref.watch(cloudinaryDeletionProcessorProvider);
+    ref.watch(offlineSyncCoordinatorProvider);
     return MaterialApp.router(
       title: 'Calculadora de Pan',
       theme: AppTheme.light,

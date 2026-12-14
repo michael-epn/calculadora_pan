@@ -108,6 +108,7 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
         ),
       );
       await ref.read(appDatabaseProvider).saveRecipe(updated);
+      ref.read(requestSynchronizationProvider)();
       if (mounted) _showMessage('Ajuste de porcionado guardado.');
     } on Exception catch (error) {
       _showMessage('No se pudo guardar el porcionado: $error');
@@ -164,6 +165,7 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
     if (confirmed != true || !mounted) return;
     try {
       await ref.read(appDatabaseProvider).deleteRecipe(recipe.id);
+      ref.read(requestSynchronizationProvider)();
       if (mounted) context.go('/library');
     } on Exception catch (error) {
       _showMessage('No se pudo eliminar la receta: $error');

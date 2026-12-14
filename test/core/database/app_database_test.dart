@@ -1,6 +1,7 @@
 import 'package:calculadora_pan/core/database/app_database.dart';
 import 'package:calculadora_pan/core/database/sync_status.dart';
 import 'package:calculadora_pan/features/calculator/domain/calculation_cache_item.dart';
+import 'package:calculadora_pan/features/account/domain/user_profile.dart';
 import 'package:calculadora_pan/features/library/domain/bread_collection.dart';
 import 'package:calculadora_pan/features/library/domain/recipe.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -272,5 +273,98 @@ void main() {
     final restoredRecipes = await database.watchRecipes(collection.id).first;
     expect(restoredRecipes.single.mode, RecipeMode.existingRecipe);
     expect(restoredRecipes.single.ingredientsList.single.grams, 400);
+  });
+
+  test('links guest collections and recipes to the signed-in user', () async {
+    final collection = BreadCollection(name: 'Invitado', userId: null);
+    final recipe = Recipe(
+      collectionId: collection.id,
+      title: 'Pan de invitado',
+      mode: RecipeMode.fromScratch,
+      ingredientsList: const [RecipeIngredient(name: 'Harina', grams: 300)],
+      yieldConfig: const YieldConfig(
+        type: YieldType.byUnit,
+        targetValue: 1,
+        unit: 'pieza',
+      ),
+      totalMassGrams: 300,
+    );
+    await database.saveCollection(collection);
+    await database.saveRecipe(recipe);
+
+    expect(await database.hasGuestLibraryData(), isTrue);
+    await database.linkGuestDataToUser('firebase-user');
+
+    final linkedCollection = (await database.getCollectionsForSync(
+      'firebase-user',
+    )).single;
+    final linkedRecipe = (await database.getRecipesForSync('firebase-user'))
+        .single;
+    expect(linkedCollection.name, 'Invitado');
+    expect(linkedCollection.syncStatus, SyncStatus.pendingCreate);
+    expect(linkedRecipe.userId, 'firebase-user');
+    expect(linkedRecipe.syncStatus, SyncStatus.pendingCreate);
+    expect(await database.hasGuestLibraryData(), isFalse);
+  });
+
+  test('guest linking and sign-out preserve pending deletions', () async {
+    final collection = BreadCollection(name: 'Temporal');
+    final recipe = Recipe(
+      collectionId: collection.id,
+      title: 'Eliminado sin conexión',
+      mode: RecipeMode.fromScratch,
+      ingredientsList: const [RecipeIngredient(name: 'Harina', grams: 300)],
+      yieldConfig: const YieldConfig(
+        type: YieldType.byUnit,
+        targetValue: 1,
+        unit: 'pieza',
+      ),
+      totalMassGrams: 300,
+    );
+    await database.saveCollection(collection);
+    await database.saveRecipe(recipe);
+    await database.deleteRecipe(recipe.id);
+
+    await database.linkGuestDataToUser('firebase-user');
+    final linked = (await database.getRecipesForSync('firebase-user')).single;
+    expect(linked.syncStatus, SyncStatus.pendingDelete);
+
+    await database.detachAccountDataAsGuest();
+    final guest = (await database.getRecipesForSync('firebase-user'));
+    expect(guest, isEmpty);
+    final guestRows = await (database.select(
+      database.recipes,
+    )..where((row) => row.userId.isNull())).get();
+    expect(guestRows.single.syncStatus, SyncStatus.pendingDelete.name);
+    expect(await database.hasGuestLibraryData(), isTrue);
+    expect(await database.getPendingCloudinaryDeletions(), isEmpty);
+  });
+
+  test('replacing a profile photo queues its previous Cloudinary id', () async {
+    final profile = UserProfile(
+      uid: 'firebase-user',
+      userId: 'firebase-user',
+      fullName: 'Panadero',
+      phone: '+123456789',
+      photoPublicId: 'profiles/old-photo',
+    );
+    await database.saveProfile(profile);
+    await database.saveProfile(
+      UserProfile(
+        id: profile.id,
+        uid: profile.uid,
+        userId: profile.userId,
+        fullName: profile.fullName,
+        phone: profile.phone,
+        photoUrl: 'https://example.test/new-photo.jpg',
+        photoPublicId: 'profiles/new-photo',
+        syncStatus: SyncStatus.pendingUpdate,
+        createdAt: profile.createdAt,
+        updatedAt: DateTime.utc(2026, 2),
+      ),
+    );
+
+    final queued = await database.getPendingCloudinaryDeletions();
+    expect(queued.map((item) => item.publicId), ['profiles/old-photo']);
   });
 }
