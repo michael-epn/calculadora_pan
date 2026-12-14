@@ -219,7 +219,7 @@ class OfflineSyncCoordinator {
         (local.photoPublicId == null || local.photoPublicId!.isEmpty)) {
       CloudinaryUpload? upload;
       try {
-        upload = await _upload(local.localPhotoPath!);
+        upload = await _upload(local.localPhotoPath!, user.uid);
         if (_paused || _auth.currentUser?.uid != user.uid) {
           await _database.enqueueCloudinaryDeletion(upload.publicId);
           return;
@@ -380,7 +380,7 @@ class OfflineSyncCoordinator {
         if (recipe.localPhotoPath != null &&
             (recipe.photoPublicId == null || recipe.photoPublicId!.isEmpty)) {
           try {
-            final upload = await _upload(recipe.localPhotoPath!);
+            final upload = await _upload(recipe.localPhotoPath!, uid);
             if (_paused || _auth.currentUser?.uid != uid) {
               await _database.enqueueCloudinaryDeletion(upload.publicId);
               return;
@@ -428,7 +428,7 @@ class OfflineSyncCoordinator {
     }
   }
 
-  Future<CloudinaryUpload> _upload(String path) async {
+  Future<CloudinaryUpload> _upload(String path, String userId) async {
     if (!_uploader.isConfigured) {
       throw Exception(
         'Configura CLOUDINARY_CLOUD_NAME y CLOUDINARY_UPLOAD_PRESET '
@@ -441,7 +441,7 @@ class OfflineSyncCoordinator {
         path,
       );
     }
-    return _uploader.upload(path);
+    return _uploader.upload(path, userId: userId);
   }
 
   void _scheduleRetry() {

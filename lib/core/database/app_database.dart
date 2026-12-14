@@ -432,6 +432,19 @@ class AppDatabase extends _$AppDatabase {
     await delete(calculationCache).go();
   });
 
+  Future<void> clearAllLocalData() async {
+    await customStatement('PRAGMA secure_delete = ON');
+    await transaction(() async {
+      await delete(userProfiles).go();
+      await delete(recipes).go();
+      await delete(breadCollections).go();
+      await delete(calculationCache).go();
+      await delete(pendingCloudinaryDeletions).go();
+    });
+    await customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
+    await customStatement('VACUUM');
+  }
+
   Future<void> detachAccountDataAsGuest() => transaction(() async {
     final now = DateTime.now().toUtc();
     final accountCollections =

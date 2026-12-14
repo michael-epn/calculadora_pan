@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../features/account/presentation/account_page.dart';
 import '../../features/account/presentation/auth_page.dart';
 import '../../features/account/presentation/guest_data_link_prompt.dart';
+import '../../features/account/presentation/privacy_policy_page.dart';
 import '../../features/account/presentation/welcome_page.dart';
 import '../providers.dart';
 import '../../features/calculator/presentation/calculator_page.dart';
@@ -39,6 +40,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/auth/sign-up',
         builder: (context, state) => const AuthPage(createAccount: true),
+      ),
+      GoRoute(
+        path: '/privacy',
+        builder: (context, state) => const PrivacyPolicyPage(),
       ),
       ShellRoute(
         builder: (context, state, child) => AppNavigationShell(child: child),

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
 
 class CloudinaryUpload {
   const CloudinaryUpload({required this.secureUrl, required this.publicId});
@@ -25,11 +26,17 @@ class CloudinaryUploader {
 
   void dispose() => _client.close();
 
-  Future<CloudinaryUpload> upload(String imagePath) async {
+  Future<CloudinaryUpload> upload(
+    String imagePath, {
+    required String userId,
+  }) async {
     if (!isConfigured) {
       throw Exception(
         'Configura CLOUDINARY_CLOUD_NAME y CLOUDINARY_UPLOAD_PRESET.',
       );
+    }
+    if (!RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(userId)) {
+      throw ArgumentError.value(userId, 'userId', 'UID de Firebase inválido.');
     }
     final request =
         http.MultipartRequest(
@@ -37,6 +44,7 @@ class CloudinaryUploader {
             Uri.https('api.cloudinary.com', '/v1_1/$cloudName/image/upload'),
           )
           ..fields['upload_preset'] = uploadPreset
+          ..fields['public_id'] = 'panaderia_app/$userId/${const Uuid().v4()}'
           ..files.add(await http.MultipartFile.fromPath('file', imagePath));
     final response = await _client
         .send(request)

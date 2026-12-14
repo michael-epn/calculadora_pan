@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
@@ -8,9 +9,11 @@ class FirebaseAuthService {
   FirebaseAuthService({
     FirebaseAuth? auth,
     GoogleSignIn? googleSignIn,
+    FirebaseFunctions? functions,
     required this.googleWebClientId,
   }) : _auth = auth ?? FirebaseAuth.instance,
-       _googleSignIn = googleSignIn ?? GoogleSignIn.instance;
+       _googleSignIn = googleSignIn ?? GoogleSignIn.instance,
+       _functions = functions ?? FirebaseFunctions.instance;
 
   static const googleScopes = [
     'email',
@@ -20,6 +23,7 @@ class FirebaseAuthService {
 
   final FirebaseAuth _auth;
   final GoogleSignIn _googleSignIn;
+  final FirebaseFunctions _functions;
   final String googleWebClientId;
   Future<void>? _googleInitialization;
   GoogleSignInAccount? _googleAccount;
@@ -32,6 +36,71 @@ class FirebaseAuthService {
 
   Future<void> sendPasswordReset(String email) =>
       _auth.sendPasswordResetEmail(email: email.trim());
+
+  bool get supportsPasswordReauthentication =>
+      _auth.currentUser?.providerData.any(
+        (provider) => provider.providerId == 'password',
+      ) ??
+      false;
+
+  bool get supportsGoogleReauthentication =>
+      _auth.currentUser?.providerData.any(
+        (provider) => provider.providerId == 'google.com',
+      ) ??
+      false;
+
+  Future<void> reauthenticateWithPassword(String password) async {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('No hay una sesión activa.');
+    final email = user.email;
+    if (email == null || email.isEmpty) {
+      throw StateError('La cuenta no tiene un correo para reautenticarse.');
+    }
+    if (password.isEmpty) {
+      throw ArgumentError.value(password, 'password', 'Ingresa tu contraseña.');
+    }
+    await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: email, password: password),
+    );
+  }
+
+  Future<void> reauthenticateWithGoogle() async {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('No hay una sesión activa.');
+    await _initializeGoogleSignIn();
+    final account = await _googleSignIn.authenticate(
+      scopeHint: const ['email', 'profile'],
+    );
+    final idToken = account.authentication.idToken;
+    if (idToken == null || idToken.isEmpty) {
+      throw StateError('Google no devolvió un token de identidad.');
+    }
+    await user.reauthenticateWithCredential(
+      GoogleAuthProvider.credential(idToken: idToken),
+    );
+    _googleAccount = account;
+  }
+
+  Future<void> deleteAccount() async {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('No hay una sesión activa.');
+    final token = await user.getIdToken(true);
+    if (token == null || token.isEmpty) {
+      throw StateError('No se pudo renovar la sesión para eliminar la cuenta.');
+    }
+    await _functions
+        .httpsCallable(
+          'onUserDeletedCascade',
+          options: HttpsCallableOptions(timeout: const Duration(minutes: 9)),
+        )
+        .call<Object?>();
+    if (_googleInitialization != null || supportsGoogleReauthentication) {
+      await _initializeGoogleSignIn();
+      await _googleSignIn.signOut();
+    }
+    _googleAccount = null;
+    await user.delete();
+  }
 
   Future<UserCredential> signInWithGoogle() async {
     await _initializeGoogleSignIn();

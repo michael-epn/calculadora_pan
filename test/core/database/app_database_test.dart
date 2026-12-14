@@ -37,6 +37,55 @@ void main() {
     expect(history.last.id, 'calculation-2');
   });
 
+  test('clears all local tables and pending Cloudinary deletions', () async {
+    final collection = BreadCollection(name: 'Local');
+    await database.ensureAllRecipesCollection();
+    await database.saveProfile(
+      UserProfile(
+        uid: 'firebase-user',
+        userId: 'firebase-user',
+        fullName: 'Panadero',
+        phone: '5550100',
+      ),
+    );
+    await database.saveCollection(collection);
+    await database.saveRecipe(
+      Recipe(
+        collectionId: collection.id,
+        title: 'Pan local',
+        mode: RecipeMode.fromScratch,
+        ingredientsList: const [RecipeIngredient(name: 'Harina', grams: 300)],
+        yieldConfig: const YieldConfig(
+          type: YieldType.byUnit,
+          targetValue: 1,
+          unit: 'pieza',
+        ),
+        totalMassGrams: 300,
+      ),
+    );
+    await database.saveCalculation(
+      CalculationCacheItem(
+        id: 'local-calculation',
+        timestamp: DateTime.utc(2026, 1, 1),
+        mode: 'fromScratch',
+        inputSnapshotJson: '{}',
+        resultSnapshotJson: '{}',
+      ),
+    );
+    await database.enqueueCloudinaryDeletion('panaderia_app/uid/old');
+
+    await database.clearAllLocalData();
+
+    expect(await database.watchProfile().first, isNull);
+    expect(await database.watchCollections().first, isEmpty);
+    expect(
+      await database.watchRecipes(AppDatabase.allRecipesCollectionId).first,
+      isEmpty,
+    );
+    expect(await database.watchRecentCalculations().first, isEmpty);
+    expect(await database.getPendingCloudinaryDeletions(), isEmpty);
+  });
+
   test(
     'saves a recipe and removes its calculation from recent history',
     () async {

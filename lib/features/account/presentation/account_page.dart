@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -377,6 +378,168 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
+  Future<void> _deleteAccount() async {
+    final user = ref.read(firebaseAuthProvider).currentUser;
+    if (user == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Eliminar cuenta definitivamente'),
+        content: const Text(
+          'Esta acción es permanente e irreversible. Se eliminarán tu cuenta, '
+          'tus recetas y colecciones en la nube, las imágenes y todos los datos '
+          'locales de esta aplicación. No podrás recuperar esta información.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Eliminar cuenta'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final authService = ref.read(firebaseAuthServiceProvider);
+    String? password;
+    if (authService.supportsPasswordReauthentication) {
+      password = await _requestCurrentPassword();
+      if (password == null || !mounted) return;
+    } else if (!authService.supportsGoogleReauthentication) {
+      _showMessage(
+        'Esta cuenta no tiene un método de reautenticación compatible.',
+      );
+      return;
+    }
+
+    setState(() => _saving = true);
+    final sync = ref.read(offlineSyncCoordinatorProvider);
+    var syncPaused = false;
+    try {
+      if (password != null) {
+        await authService.reauthenticateWithPassword(password);
+      } else {
+        await authService.reauthenticateWithGoogle();
+      }
+      await sync.pause();
+      syncPaused = true;
+      await authService.deleteAccount();
+
+      final cleanupErrors = await _clearAllLocalAccountData();
+      sync.resume();
+      syncPaused = false;
+      ref.invalidate(userProfileProvider);
+      ref.invalidate(collectionsProvider);
+      ref.invalidate(recentCalculationsProvider);
+
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(
+            cleanupErrors.isEmpty
+                ? 'Cuenta eliminada'
+                : 'Cuenta eliminada; limpieza incompleta',
+          ),
+          content: Text(
+            cleanupErrors.isEmpty
+                ? 'La cuenta y sus datos locales se eliminaron correctamente.'
+                : 'La cuenta ya se eliminó en Firebase, pero algunos datos '
+                      'locales no pudieron borrarse:\n\n'
+                      '${cleanupErrors.join('\n')}',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Continuar'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) context.go('/welcome');
+    } on Exception catch (error) {
+      if (syncPaused) sync.resume();
+      _showMessage('No se pudo completar la eliminación de la cuenta: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<String?> _requestCurrentPassword() async {
+    final controller = TextEditingController();
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Confirma tu contraseña'),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Contraseña actual'),
+              onChanged: (_) => setDialogState(() {}),
+              onSubmitted: (value) {
+                if (value.isNotEmpty) Navigator.pop(context, value);
+              },
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: controller.text.isEmpty
+                    ? null
+                    : () => Navigator.pop(context, controller.text),
+                child: const Text('Reautenticar'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  Future<List<String>> _clearAllLocalAccountData() async {
+    final errors = <String>[];
+    try {
+      await ref.read(appDatabaseProvider).clearAllLocalData();
+    } on Exception catch (error) {
+      errors.add('SQLite/Drift: $error');
+    }
+    try {
+      final documents = await getApplicationDocumentsDirectory();
+      final photos = Directory(
+        '${documents.path}${Platform.pathSeparator}recipe_photos',
+      );
+      if (await photos.exists()) await photos.delete(recursive: true);
+    } on Exception catch (error) {
+      errors.add('Fotografías locales: $error');
+    }
+    try {
+      await DefaultCacheManager().emptyCache();
+    } on Exception catch (error) {
+      errors.add('Caché de imágenes: $error');
+    }
+    try {
+      await ref.read(sharedPreferencesProvider).clear();
+    } on Exception catch (error) {
+      errors.add('Preferencias: $error');
+    }
+    return errors;
+  }
+
   Future<void> _signOut() async {
     final shouldClear = await showDialog<bool>(
       context: context,
@@ -706,6 +869,76 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               label: const Text('Restaurar desde Google Drive'),
             ),
           ),
+          const SizedBox(height: 28),
+          Text(
+            'Privacidad y permisos',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Número de celular',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'Se solicita para completar tu perfil y solo se incluye '
+                    'como crédito al compartir si activas esa opción.',
+                  ),
+                  SizedBox(height: 16),
+                  Text(
+                    'Ubicación GPS',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'Es opcional y se usa para etiquetar recetas. Puedes '
+                    'denegar el permiso y guardar recetas sin ubicación.',
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: TextButton.icon(
+              onPressed: () => context.push('/privacy'),
+              icon: const Icon(Icons.privacy_tip_outlined),
+              label: const Text('Leer política de privacidad'),
+            ),
+          ),
+          if (currentUser != null) ...[
+            const SizedBox(height: 24),
+            Text(
+              'Eliminar cuenta',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'El borrado es permanente. Se requiere confirmar tu identidad '
+              'antes de eliminar los datos de la nube y del dispositivo.',
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                  foregroundColor: Theme.of(context).colorScheme.onError,
+                ),
+                onPressed: _saving || _backupBusy ? null : _deleteAccount,
+                icon: const Icon(Icons.delete_forever_outlined),
+                label: const Text('Eliminar cuenta'),
+              ),
+            ),
+          ],
         ],
       ),
     );

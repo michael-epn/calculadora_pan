@@ -70,8 +70,8 @@ El sincronizador se activa con una sesión Firebase y conectividad. Usa
 `updatedAt`, conserva las fotos locales y actualiza `syncStatus`. Las fotos se
 suben mediante unsigned upload preset. El `.env` nunca se empaqueta: el script
 de Flutter solo pasa las tres claves públicas permitidas. Las reglas de
-Firestore limitan cada usuario a su propio UID y se pueden desplegar con
-`firebase deploy --only firestore:rules`.
+Firestore limitan cada usuario a su propio UID y validan los campos requeridos;
+se pueden desplegar con `firebase deploy --only firestore:rules`.
 
 Al cerrar sesión se puede limpiar el contenido de SQLite del dispositivo o
 conservarlo como invitado. La cola de eliminaciones Cloudinary se conserva para
@@ -91,3 +91,29 @@ detecta conectividad y llama a la Cloud Function callable
 `deleteCloudinaryImages` con `{ "publicIds": ["..."] }`. La función debe validar
 la solicitud y guardar el API Secret exclusivamente en el servidor; la app no
 contiene dicho secreto.
+
+## Seguridad backend y eliminación de cuenta
+
+Las Cloud Functions TypeScript están en `functions/`. Las imágenes se cargan
+bajo `panaderia_app/{uid}/...`; la callable `deleteCloudinaryImages` solo acepta
+IDs de esa carpeta para el UID autenticado. `onUserDeletedCascade` requiere una
+autenticación reciente, elimina la carpeta Cloudinary y ejecuta el borrado
+recursivo de `users/{uid}` en Firestore. La app la invoca tras reautenticar al
+usuario y antes de eliminar su cuenta de Firebase Authentication.
+
+Instala y configura las credenciales del servidor sin copiarlas al proyecto
+Flutter:
+
+```powershell
+cd functions
+npm install
+npm run build
+cd ..
+firebase functions:secrets:set CLOUDINARY_CLOUD_NAME
+firebase functions:secrets:set CLOUDINARY_API_KEY
+firebase functions:secrets:set CLOUDINARY_API_SECRET
+firebase deploy --only firestore:rules,functions
+```
+
+La sección “Privacidad y permisos” de Cuenta explica el uso del número de
+celular y la ubicación GPS y enlaza con el aviso de privacidad integrado.
