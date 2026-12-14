@@ -7,8 +7,9 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../features/account/presentation/account_page.dart';
 import '../../features/calculator/presentation/calculator_page.dart';
-import '../../features/library/presentation/collection_detail_page.dart';
+import '../../features/library/presentation/library_browser_page.dart';
 import '../../features/library/presentation/library_page.dart';
+import '../../features/library/presentation/recipe_edit_page.dart';
 import '../../features/library/presentation/recipe_detail_page.dart';
 import '../../features/calculator/presentation/recipe_registration_page.dart';
 
@@ -34,8 +35,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/collection/:id',
+            builder: (context, state) => LibraryBrowserPage(
+              initialCollectionId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: '/recipe/:id/edit',
             builder: (context, state) =>
-                CollectionDetailPage(collectionId: state.pathParameters['id']!),
+                RecipeEditPage(recipeId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: '/recipe/:id',

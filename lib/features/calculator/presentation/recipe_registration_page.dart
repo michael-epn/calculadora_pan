@@ -126,7 +126,9 @@ class _RecipeRegistrationPageState
       final yieldData = Map<String, Object?>.from(input['yield']! as Map);
       final prefermentJson = result['preferment'] as Map?;
       final recipe = Recipe(
-        collectionId: _collectionId,
+        collectionId: _collectionId == AppDatabase.allRecipesCollectionId
+            ? null
+            : _collectionId,
         title: _titleController.text.trim(),
         notes: _notesController.text.trim().isEmpty
             ? null
@@ -157,7 +159,11 @@ class _RecipeRegistrationPageState
       await ref
           .read(appDatabaseProvider)
           .saveRecipeAndDeleteCalculation(recipe, calculation.id);
-      if (mounted) context.go('/collection/$_collectionId');
+      if (mounted) {
+        context.go(
+          '/collection/${_collectionId == AppDatabase.allRecipesCollectionId ? AppDatabase.allRecipesCollectionId : _collectionId}',
+        );
+      }
     } on Exception catch (error) {
       _showMessage('No se pudo guardar la receta localmente: $error');
     } finally {
@@ -246,6 +252,10 @@ class _RecipeRegistrationPageState
                   initialValue: _collectionId,
                   decoration: const InputDecoration(labelText: 'Colección'),
                   items: [
+                    const DropdownMenuItem(
+                      value: AppDatabase.allRecipesCollectionId,
+                      child: Text('Todas las recetas'),
+                    ),
                     for (final collection in collections)
                       DropdownMenuItem(
                         value: collection.id,

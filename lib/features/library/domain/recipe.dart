@@ -93,13 +93,14 @@ class Recipe {
   Recipe({
     String? id,
     this.userId,
-    required this.collectionId,
+    this.collectionId,
     required this.title,
     this.notes,
     required this.mode,
     required this.ingredientsList,
     this.prefermentData,
     required this.yieldConfig,
+    this.portioningConfig,
     required this.totalMassGrams,
     this.latitude,
     this.longitude,
@@ -117,13 +118,14 @@ class Recipe {
 
   final String id;
   final String? userId;
-  final String collectionId;
+  final String? collectionId;
   final String title;
   final String? notes;
   final RecipeMode mode;
   final List<RecipeIngredient> ingredientsList;
   final PrefermentData? prefermentData;
   final YieldConfig yieldConfig;
+  final YieldConfig? portioningConfig;
   final double totalMassGrams;
   final double? latitude;
   final double? longitude;
@@ -146,6 +148,7 @@ class Recipe {
     'ingredientsList': ingredientsList.map((item) => item.toJson()).toList(),
     'prefermentData': prefermentData?.toJson(),
     'yieldConfig': yieldConfig.toJson(),
+    'portioningConfig': portioningConfig?.toJson(),
     'totalMassGrams': totalMassGrams,
     'latitude': latitude,
     'longitude': longitude,
@@ -162,7 +165,7 @@ class Recipe {
   factory Recipe.fromJson(Map<String, Object?> json) => Recipe(
     id: json['id']! as String,
     userId: json['userId'] as String?,
-    collectionId: json['collectionId']! as String,
+    collectionId: json['collectionId'] as String?,
     title: json['title']! as String,
     notes: json['notes'] as String?,
     mode: RecipeMode.values.byName(json['mode']! as String),
@@ -181,6 +184,11 @@ class Recipe {
     yieldConfig: YieldConfig.fromJson(
       Map<String, Object?>.from(json['yieldConfig']! as Map),
     ),
+    portioningConfig: json['portioningConfig'] == null
+        ? null
+        : YieldConfig.fromJson(
+            Map<String, Object?>.from(json['portioningConfig']! as Map),
+          ),
     totalMassGrams: (json['totalMassGrams']! as num).toDouble(),
     latitude: (json['latitude'] as num?)?.toDouble(),
     longitude: (json['longitude'] as num?)?.toDouble(),

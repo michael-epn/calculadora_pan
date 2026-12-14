@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../data/export_dto.dart';
 import '../../features/account/domain/user_profile.dart';
@@ -49,16 +50,21 @@ class BreadCollections extends Table {
 }
 
 @DataClassName('RecipeRow')
+@TableIndex(
+  name: 'recipes_collection_updated_idx',
+  columns: {#collectionId, #updatedAt},
+)
 class Recipes extends Table {
   TextColumn get id => text()();
   TextColumn get userId => text().nullable()();
-  TextColumn get collectionId => text()();
+  TextColumn get collectionId => text().nullable()();
   TextColumn get title => text()();
   TextColumn get notes => text().nullable()();
   TextColumn get mode => text()();
   TextColumn get ingredientsList => text()();
   TextColumn get prefermentData => text().nullable()();
   TextColumn get yieldConfig => text()();
+  TextColumn get portioningConfig => text().nullable()();
   RealColumn get totalMassGrams => real()();
   RealColumn get latitude => real().nullable()();
   RealColumn get longitude => real().nullable()();
@@ -86,8 +92,25 @@ class CalculationCache extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+class PendingCloudinaryDeletions extends Table {
+  TextColumn get id => text()();
+  TextColumn get publicId => text()();
+  IntColumn get attempts => integer().withDefault(const Constant(0))();
+  TextColumn get lastError => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 @DriftDatabase(
-  tables: [UserProfiles, BreadCollections, Recipes, CalculationCache],
+  tables: [
+    UserProfiles,
+    BreadCollections,
+    Recipes,
+    CalculationCache,
+    PendingCloudinaryDeletions,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
@@ -101,7 +124,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -109,6 +132,15 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (migrator, from, to) async {
       if (from < 2) {
         await migrator.addColumn(recipes, recipes.localPhotoThumbnailPath);
+      }
+      if (from < 3) {
+        await migrator.addColumn(recipes, recipes.portioningConfig);
+      }
+      if (from < 4) {
+        await migrator.alterTable(TableMigration(recipes));
+      }
+      if (from < 5) {
+        await migrator.createTable(pendingCloudinaryDeletions);
       }
     },
   );
@@ -129,19 +161,35 @@ class AppDatabase extends _$AppDatabase {
           .watch()
           .map((rows) => rows.map(_collectionFromRow).toList());
 
-  Stream<List<Recipe>> watchRecipes(String collectionId) =>
+  Stream<List<Recipe>> watchRecipes(
+    String collectionId, {
+    String search = '',
+  }) =>
       (select(recipes)
-            ..where(
-              (row) =>
-                  row.collectionId.equals(collectionId) &
-                  row.syncStatus.isNotValue(SyncStatus.pendingDelete.name),
-            )
+            ..where((row) {
+              final collectionFilter = collectionId == allRecipesCollectionId
+                  ? const Constant(true)
+                  : row.collectionId.equals(collectionId);
+              final searchFilter = search.trim().isEmpty
+                  ? const Constant(true)
+                  : row.title.lower().like(
+                      '%${search.trim().toLowerCase().replaceAll('%', r'\%').replaceAll('_', r'\_')}%',
+                      escapeChar: r'\',
+                    );
+              return collectionFilter &
+                  searchFilter &
+                  row.syncStatus.isNotValue(SyncStatus.pendingDelete.name);
+            })
             ..orderBy([(row) => OrderingTerm.desc(row.updatedAt)]))
           .watch()
           .map((rows) => rows.map(_recipeFromRow).toList());
 
   Stream<Recipe?> watchRecipe(String id) =>
-      (select(recipes)..where((row) => row.id.equals(id)))
+      (select(recipes)..where(
+            (row) =>
+                row.id.equals(id) &
+                row.syncStatus.isNotValue(SyncStatus.pendingDelete.name),
+          ))
           .watchSingleOrNull()
           .map((row) => row == null ? null : _recipeFromRow(row));
 
@@ -171,18 +219,26 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  Future<void> saveCollection(BreadCollection collection) =>
-      into(breadCollections).insertOnConflictUpdate(
-        BreadCollectionsCompanion.insert(
-          id: collection.id,
-          userId: Value(collection.userId),
-          name: collection.name,
-          recipeCount: Value(collection.recipeCount),
-          syncStatus: collection.syncStatus.name,
-          createdAt: collection.createdAt,
-          updatedAt: collection.updatedAt,
-        ),
+  Future<void> saveCollection(BreadCollection collection) {
+    if (collection.id == allRecipesCollectionId) {
+      throw ArgumentError.value(
+        collection.id,
+        'collection.id',
+        'The all-recipes collection is managed by the application.',
       );
+    }
+    return into(breadCollections).insertOnConflictUpdate(
+      BreadCollectionsCompanion.insert(
+        id: collection.id,
+        userId: Value(collection.userId),
+        name: collection.name,
+        recipeCount: Value(collection.recipeCount),
+        syncStatus: collection.syncStatus.name,
+        createdAt: collection.createdAt,
+        updatedAt: collection.updatedAt,
+      ),
+    );
+  }
 
   Future<void> saveRecipe(Recipe recipe) =>
       transaction(() => _saveRecipeInTransaction(recipe));
@@ -223,6 +279,119 @@ class AppDatabase extends _$AppDatabase {
   });
 
   static const allRecipesCollectionId = '00000000-0000-4000-8000-000000000001';
+
+  Future<void> deleteCollection(
+    String collectionId, {
+    required bool deleteRecipes,
+  }) => transaction(() async {
+    if (collectionId == allRecipesCollectionId) {
+      throw ArgumentError.value(
+        collectionId,
+        'collectionId',
+        'The all-recipes collection cannot be deleted.',
+      );
+    }
+    final collection = await (select(
+      breadCollections,
+    )..where((row) => row.id.equals(collectionId))).getSingleOrNull();
+    if (collection == null) return;
+
+    final now = DateTime.now().toUtc();
+    final affectedRecipes =
+        await (select(recipes)..where(
+              (row) =>
+                  row.collectionId.equals(collectionId) &
+                  row.syncStatus.isNotValue(SyncStatus.pendingDelete.name),
+            ))
+            .get();
+    if (deleteRecipes) {
+      for (final recipe in affectedRecipes) {
+        await _enqueueCloudinaryDeletion(recipe.photoPublicId);
+      }
+      await (update(
+        recipes,
+      )..where((row) => row.collectionId.equals(collectionId))).write(
+        RecipesCompanion(
+          syncStatus: Value(SyncStatus.pendingDelete.name),
+          updatedAt: Value(now),
+        ),
+      );
+    } else {
+      for (final recipe in affectedRecipes) {
+        await (update(recipes)..where((row) => row.id.equals(recipe.id))).write(
+          RecipesCompanion(
+            collectionId: const Value(null),
+            syncStatus: Value(
+              recipe.syncStatus == SyncStatus.pendingCreate.name
+                  ? recipe.syncStatus
+                  : SyncStatus.pendingUpdate.name,
+            ),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+    }
+
+    await (update(
+      breadCollections,
+    )..where((row) => row.id.equals(collectionId))).write(
+      BreadCollectionsCompanion(
+        recipeCount: const Value(0),
+        syncStatus: Value(SyncStatus.pendingDelete.name),
+        updatedAt: Value(now),
+      ),
+    );
+  });
+
+  Future<void> deleteRecipe(String recipeId) => transaction(() async {
+    final row = await (select(
+      recipes,
+    )..where((recipe) => recipe.id.equals(recipeId))).getSingleOrNull();
+    if (row == null) return;
+
+    await _enqueueCloudinaryDeletion(row.photoPublicId);
+    final now = DateTime.now().toUtc();
+    await (update(
+      recipes,
+    )..where((recipe) => recipe.id.equals(recipeId))).write(
+      RecipesCompanion(
+        syncStatus: Value(SyncStatus.pendingDelete.name),
+        updatedAt: Value(now),
+      ),
+    );
+    if (row.collectionId != null) {
+      await _updateCollectionCount(row.collectionId!, now);
+    }
+  });
+
+  Stream<List<PendingCloudinaryDeletion>> watchPendingCloudinaryDeletions() =>
+      (select(
+        pendingCloudinaryDeletions,
+      )..orderBy([(row) => OrderingTerm.asc(row.createdAt)])).watch();
+
+  Future<List<PendingCloudinaryDeletion>> getPendingCloudinaryDeletions() =>
+      (select(
+        pendingCloudinaryDeletions,
+      )..orderBy([(row) => OrderingTerm.asc(row.createdAt)])).get();
+
+  Future<void> completeCloudinaryDeletion(String id) => (delete(
+    pendingCloudinaryDeletions,
+  )..where((row) => row.id.equals(id))).go();
+
+  Future<void> recordCloudinaryDeletionFailure(String id, String error) async {
+    final row = await (select(
+      pendingCloudinaryDeletions,
+    )..where((entry) => entry.id.equals(id))).getSingleOrNull();
+    if (row == null) return;
+    await (update(
+      pendingCloudinaryDeletions,
+    )..where((entry) => entry.id.equals(id))).write(
+      PendingCloudinaryDeletionsCompanion(
+        attempts: Value(row.attempts + 1),
+        lastError: Value(error),
+      ),
+    );
+  }
 
   Future<void> saveCalculation(CalculationCacheItem item) async {
     await transaction(() async {
@@ -350,7 +519,7 @@ class AppDatabase extends _$AppDatabase {
         RecipesCompanion.insert(
           id: recipe.id,
           userId: Value(recipe.userId),
-          collectionId: recipe.collectionId,
+          collectionId: Value(recipe.collectionId),
           title: recipe.title,
           notes: Value(recipe.notes),
           mode: recipe.mode.name,
@@ -363,6 +532,11 @@ class AppDatabase extends _$AppDatabase {
                 : jsonEncode(recipe.prefermentData!.toJson()),
           ),
           yieldConfig: jsonEncode(recipe.yieldConfig.toJson()),
+          portioningConfig: Value(
+            recipe.portioningConfig == null
+                ? null
+                : jsonEncode(recipe.portioningConfig!.toJson()),
+          ),
           totalMassGrams: recipe.totalMassGrams,
           latitude: Value(recipe.latitude),
           longitude: Value(recipe.longitude),
@@ -378,31 +552,63 @@ class AppDatabase extends _$AppDatabase {
       );
 
   Future<void> _saveRecipeInTransaction(Recipe recipe) async {
+    final previous = await (select(
+      recipes,
+    )..where((row) => row.id.equals(recipe.id))).getSingleOrNull();
+    if (previous != null && previous.photoPublicId != recipe.photoPublicId) {
+      await _enqueueCloudinaryDeletion(previous.photoPublicId);
+    }
     await _insertRecipe(recipe);
 
+    final now = DateTime.now().toUtc();
+    final affectedCollections = <String>{
+      if (previous?.collectionId != null) previous!.collectionId!,
+      if (recipe.collectionId != null) recipe.collectionId!,
+    };
+    for (final collectionId in affectedCollections) {
+      await _updateCollectionCount(collectionId, now);
+    }
+  }
+
+  Future<void> _updateCollectionCount(String collectionId, DateTime now) async {
     final collection = await (select(
       breadCollections,
-    )..where((row) => row.id.equals(recipe.collectionId))).getSingleOrNull();
+    )..where((row) => row.id.equals(collectionId))).getSingleOrNull();
     if (collection == null) return;
-
-    final savedRecipes =
-        await (select(recipes)..where(
-              (row) =>
-                  row.collectionId.equals(recipe.collectionId) &
-                  row.syncStatus.isNotValue(SyncStatus.pendingDelete.name),
-            ))
-            .get();
+    final countExpression = recipes.id.count();
+    final count =
+        await (selectOnly(recipes)
+              ..addColumns([countExpression])
+              ..where(
+                recipes.collectionId.equals(collectionId) &
+                    recipes.syncStatus.isNotValue(
+                      SyncStatus.pendingDelete.name,
+                    ),
+              ))
+            .map((row) => row.read(countExpression) ?? 0)
+            .getSingle();
     await (update(
       breadCollections,
-    )..where((row) => row.id.equals(recipe.collectionId))).write(
+    )..where((row) => row.id.equals(collectionId))).write(
       BreadCollectionsCompanion(
-        recipeCount: Value(savedRecipes.length),
-        updatedAt: Value(DateTime.now().toUtc()),
+        recipeCount: Value(count),
+        updatedAt: Value(now),
         syncStatus: Value(
           collection.syncStatus == SyncStatus.pendingCreate.name
               ? collection.syncStatus
               : SyncStatus.pendingUpdate.name,
         ),
+      ),
+    );
+  }
+
+  Future<void> _enqueueCloudinaryDeletion(String? publicId) async {
+    if (publicId == null || publicId.isEmpty) return;
+    await into(pendingCloudinaryDeletions).insert(
+      PendingCloudinaryDeletionsCompanion.insert(
+        id: const Uuid().v4(),
+        publicId: publicId,
+        createdAt: DateTime.now().toUtc(),
       ),
     );
   }
@@ -463,6 +669,11 @@ class AppDatabase extends _$AppDatabase {
     yieldConfig: YieldConfig.fromJson(
       Map<String, Object?>.from(jsonDecode(row.yieldConfig) as Map),
     ),
+    portioningConfig: row.portioningConfig == null
+        ? null
+        : YieldConfig.fromJson(
+            Map<String, Object?>.from(jsonDecode(row.portioningConfig!) as Map),
+          ),
     totalMassGrams: row.totalMassGrams,
     latitude: row.latitude,
     longitude: row.longitude,

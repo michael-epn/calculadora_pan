@@ -1287,9 +1287,9 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
   late final GeneratedColumn<String> collectionId = GeneratedColumn<String>(
     'collection_id',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _titleMeta = const VerificationMeta('title');
   @override
@@ -1350,6 +1350,17 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _portioningConfigMeta = const VerificationMeta(
+    'portioningConfig',
+  );
+  @override
+  late final GeneratedColumn<String> portioningConfig = GeneratedColumn<String>(
+    'portioning_config',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _totalMassGramsMeta = const VerificationMeta(
     'totalMassGrams',
@@ -1483,6 +1494,7 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
     ingredientsList,
     prefermentData,
     yieldConfig,
+    portioningConfig,
     totalMassGrams,
     latitude,
     longitude,
@@ -1526,8 +1538,6 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
           _collectionIdMeta,
         ),
       );
-    } else if (isInserting) {
-      context.missing(_collectionIdMeta);
     }
     if (data.containsKey('title')) {
       context.handle(
@@ -1581,6 +1591,15 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
       );
     } else if (isInserting) {
       context.missing(_yieldConfigMeta);
+    }
+    if (data.containsKey('portioning_config')) {
+      context.handle(
+        _portioningConfigMeta,
+        portioningConfig.isAcceptableOrUnknown(
+          data['portioning_config']!,
+          _portioningConfigMeta,
+        ),
+      );
     }
     if (data.containsKey('total_mass_grams')) {
       context.handle(
@@ -1691,7 +1710,7 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
       collectionId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}collection_id'],
-      )!,
+      ),
       title: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}title'],
@@ -1716,6 +1735,10 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
         DriftSqlType.string,
         data['${effectivePrefix}yield_config'],
       )!,
+      portioningConfig: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}portioning_config'],
+      ),
       totalMassGrams: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}total_mass_grams'],
@@ -1772,13 +1795,14 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
 class RecipeRow extends DataClass implements Insertable<RecipeRow> {
   final String id;
   final String? userId;
-  final String collectionId;
+  final String? collectionId;
   final String title;
   final String? notes;
   final String mode;
   final String ingredientsList;
   final String? prefermentData;
   final String yieldConfig;
+  final String? portioningConfig;
   final double totalMassGrams;
   final double? latitude;
   final double? longitude;
@@ -1793,13 +1817,14 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
   const RecipeRow({
     required this.id,
     this.userId,
-    required this.collectionId,
+    this.collectionId,
     required this.title,
     this.notes,
     required this.mode,
     required this.ingredientsList,
     this.prefermentData,
     required this.yieldConfig,
+    this.portioningConfig,
     required this.totalMassGrams,
     this.latitude,
     this.longitude,
@@ -1819,7 +1844,9 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     if (!nullToAbsent || userId != null) {
       map['user_id'] = Variable<String>(userId);
     }
-    map['collection_id'] = Variable<String>(collectionId);
+    if (!nullToAbsent || collectionId != null) {
+      map['collection_id'] = Variable<String>(collectionId);
+    }
     map['title'] = Variable<String>(title);
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
@@ -1830,6 +1857,9 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
       map['preferment_data'] = Variable<String>(prefermentData);
     }
     map['yield_config'] = Variable<String>(yieldConfig);
+    if (!nullToAbsent || portioningConfig != null) {
+      map['portioning_config'] = Variable<String>(portioningConfig);
+    }
     map['total_mass_grams'] = Variable<double>(totalMassGrams);
     if (!nullToAbsent || latitude != null) {
       map['latitude'] = Variable<double>(latitude);
@@ -1866,7 +1896,9 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
       userId: userId == null && nullToAbsent
           ? const Value.absent()
           : Value(userId),
-      collectionId: Value(collectionId),
+      collectionId: collectionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(collectionId),
       title: Value(title),
       notes: notes == null && nullToAbsent
           ? const Value.absent()
@@ -1877,6 +1909,9 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
           ? const Value.absent()
           : Value(prefermentData),
       yieldConfig: Value(yieldConfig),
+      portioningConfig: portioningConfig == null && nullToAbsent
+          ? const Value.absent()
+          : Value(portioningConfig),
       totalMassGrams: Value(totalMassGrams),
       latitude: latitude == null && nullToAbsent
           ? const Value.absent()
@@ -1913,13 +1948,14 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     return RecipeRow(
       id: serializer.fromJson<String>(json['id']),
       userId: serializer.fromJson<String?>(json['userId']),
-      collectionId: serializer.fromJson<String>(json['collectionId']),
+      collectionId: serializer.fromJson<String?>(json['collectionId']),
       title: serializer.fromJson<String>(json['title']),
       notes: serializer.fromJson<String?>(json['notes']),
       mode: serializer.fromJson<String>(json['mode']),
       ingredientsList: serializer.fromJson<String>(json['ingredientsList']),
       prefermentData: serializer.fromJson<String?>(json['prefermentData']),
       yieldConfig: serializer.fromJson<String>(json['yieldConfig']),
+      portioningConfig: serializer.fromJson<String?>(json['portioningConfig']),
       totalMassGrams: serializer.fromJson<double>(json['totalMassGrams']),
       latitude: serializer.fromJson<double?>(json['latitude']),
       longitude: serializer.fromJson<double?>(json['longitude']),
@@ -1941,13 +1977,14 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'userId': serializer.toJson<String?>(userId),
-      'collectionId': serializer.toJson<String>(collectionId),
+      'collectionId': serializer.toJson<String?>(collectionId),
       'title': serializer.toJson<String>(title),
       'notes': serializer.toJson<String?>(notes),
       'mode': serializer.toJson<String>(mode),
       'ingredientsList': serializer.toJson<String>(ingredientsList),
       'prefermentData': serializer.toJson<String?>(prefermentData),
       'yieldConfig': serializer.toJson<String>(yieldConfig),
+      'portioningConfig': serializer.toJson<String?>(portioningConfig),
       'totalMassGrams': serializer.toJson<double>(totalMassGrams),
       'latitude': serializer.toJson<double?>(latitude),
       'longitude': serializer.toJson<double?>(longitude),
@@ -1967,13 +2004,14 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
   RecipeRow copyWith({
     String? id,
     Value<String?> userId = const Value.absent(),
-    String? collectionId,
+    Value<String?> collectionId = const Value.absent(),
     String? title,
     Value<String?> notes = const Value.absent(),
     String? mode,
     String? ingredientsList,
     Value<String?> prefermentData = const Value.absent(),
     String? yieldConfig,
+    Value<String?> portioningConfig = const Value.absent(),
     double? totalMassGrams,
     Value<double?> latitude = const Value.absent(),
     Value<double?> longitude = const Value.absent(),
@@ -1988,7 +2026,7 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
   }) => RecipeRow(
     id: id ?? this.id,
     userId: userId.present ? userId.value : this.userId,
-    collectionId: collectionId ?? this.collectionId,
+    collectionId: collectionId.present ? collectionId.value : this.collectionId,
     title: title ?? this.title,
     notes: notes.present ? notes.value : this.notes,
     mode: mode ?? this.mode,
@@ -1997,6 +2035,9 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
         ? prefermentData.value
         : this.prefermentData,
     yieldConfig: yieldConfig ?? this.yieldConfig,
+    portioningConfig: portioningConfig.present
+        ? portioningConfig.value
+        : this.portioningConfig,
     totalMassGrams: totalMassGrams ?? this.totalMassGrams,
     latitude: latitude.present ? latitude.value : this.latitude,
     longitude: longitude.present ? longitude.value : this.longitude,
@@ -2034,6 +2075,9 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
       yieldConfig: data.yieldConfig.present
           ? data.yieldConfig.value
           : this.yieldConfig,
+      portioningConfig: data.portioningConfig.present
+          ? data.portioningConfig.value
+          : this.portioningConfig,
       totalMassGrams: data.totalMassGrams.present
           ? data.totalMassGrams.value
           : this.totalMassGrams,
@@ -2072,6 +2116,7 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
           ..write('ingredientsList: $ingredientsList, ')
           ..write('prefermentData: $prefermentData, ')
           ..write('yieldConfig: $yieldConfig, ')
+          ..write('portioningConfig: $portioningConfig, ')
           ..write('totalMassGrams: $totalMassGrams, ')
           ..write('latitude: $latitude, ')
           ..write('longitude: $longitude, ')
@@ -2088,7 +2133,7 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     userId,
     collectionId,
@@ -2098,6 +2143,7 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     ingredientsList,
     prefermentData,
     yieldConfig,
+    portioningConfig,
     totalMassGrams,
     latitude,
     longitude,
@@ -2109,7 +2155,7 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     syncStatus,
     createdAt,
     updatedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2123,6 +2169,7 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
           other.ingredientsList == this.ingredientsList &&
           other.prefermentData == this.prefermentData &&
           other.yieldConfig == this.yieldConfig &&
+          other.portioningConfig == this.portioningConfig &&
           other.totalMassGrams == this.totalMassGrams &&
           other.latitude == this.latitude &&
           other.longitude == this.longitude &&
@@ -2139,13 +2186,14 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
 class RecipesCompanion extends UpdateCompanion<RecipeRow> {
   final Value<String> id;
   final Value<String?> userId;
-  final Value<String> collectionId;
+  final Value<String?> collectionId;
   final Value<String> title;
   final Value<String?> notes;
   final Value<String> mode;
   final Value<String> ingredientsList;
   final Value<String?> prefermentData;
   final Value<String> yieldConfig;
+  final Value<String?> portioningConfig;
   final Value<double> totalMassGrams;
   final Value<double?> latitude;
   final Value<double?> longitude;
@@ -2168,6 +2216,7 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     this.ingredientsList = const Value.absent(),
     this.prefermentData = const Value.absent(),
     this.yieldConfig = const Value.absent(),
+    this.portioningConfig = const Value.absent(),
     this.totalMassGrams = const Value.absent(),
     this.latitude = const Value.absent(),
     this.longitude = const Value.absent(),
@@ -2184,13 +2233,14 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
   RecipesCompanion.insert({
     required String id,
     this.userId = const Value.absent(),
-    required String collectionId,
+    this.collectionId = const Value.absent(),
     required String title,
     this.notes = const Value.absent(),
     required String mode,
     required String ingredientsList,
     this.prefermentData = const Value.absent(),
     required String yieldConfig,
+    this.portioningConfig = const Value.absent(),
     required double totalMassGrams,
     this.latitude = const Value.absent(),
     this.longitude = const Value.absent(),
@@ -2204,7 +2254,6 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
-       collectionId = Value(collectionId),
        title = Value(title),
        mode = Value(mode),
        ingredientsList = Value(ingredientsList),
@@ -2223,6 +2272,7 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     Expression<String>? ingredientsList,
     Expression<String>? prefermentData,
     Expression<String>? yieldConfig,
+    Expression<String>? portioningConfig,
     Expression<double>? totalMassGrams,
     Expression<double>? latitude,
     Expression<double>? longitude,
@@ -2246,6 +2296,7 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
       if (ingredientsList != null) 'ingredients_list': ingredientsList,
       if (prefermentData != null) 'preferment_data': prefermentData,
       if (yieldConfig != null) 'yield_config': yieldConfig,
+      if (portioningConfig != null) 'portioning_config': portioningConfig,
       if (totalMassGrams != null) 'total_mass_grams': totalMassGrams,
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
@@ -2265,13 +2316,14 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
   RecipesCompanion copyWith({
     Value<String>? id,
     Value<String?>? userId,
-    Value<String>? collectionId,
+    Value<String?>? collectionId,
     Value<String>? title,
     Value<String?>? notes,
     Value<String>? mode,
     Value<String>? ingredientsList,
     Value<String?>? prefermentData,
     Value<String>? yieldConfig,
+    Value<String?>? portioningConfig,
     Value<double>? totalMassGrams,
     Value<double?>? latitude,
     Value<double?>? longitude,
@@ -2295,6 +2347,7 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
       ingredientsList: ingredientsList ?? this.ingredientsList,
       prefermentData: prefermentData ?? this.prefermentData,
       yieldConfig: yieldConfig ?? this.yieldConfig,
+      portioningConfig: portioningConfig ?? this.portioningConfig,
       totalMassGrams: totalMassGrams ?? this.totalMassGrams,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
@@ -2340,6 +2393,9 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     }
     if (yieldConfig.present) {
       map['yield_config'] = Variable<String>(yieldConfig.value);
+    }
+    if (portioningConfig.present) {
+      map['portioning_config'] = Variable<String>(portioningConfig.value);
     }
     if (totalMassGrams.present) {
       map['total_mass_grams'] = Variable<double>(totalMassGrams.value);
@@ -2394,6 +2450,7 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
           ..write('ingredientsList: $ingredientsList, ')
           ..write('prefermentData: $prefermentData, ')
           ..write('yieldConfig: $yieldConfig, ')
+          ..write('portioningConfig: $portioningConfig, ')
           ..write('totalMassGrams: $totalMassGrams, ')
           ..write('latitude: $latitude, ')
           ..write('longitude: $longitude, ')
@@ -2787,6 +2844,375 @@ class CalculationCacheCompanion extends UpdateCompanion<CalculationCacheData> {
   }
 }
 
+class $PendingCloudinaryDeletionsTable extends PendingCloudinaryDeletions
+    with
+        TableInfo<$PendingCloudinaryDeletionsTable, PendingCloudinaryDeletion> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PendingCloudinaryDeletionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _publicIdMeta = const VerificationMeta(
+    'publicId',
+  );
+  @override
+  late final GeneratedColumn<String> publicId = GeneratedColumn<String>(
+    'public_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _attemptsMeta = const VerificationMeta(
+    'attempts',
+  );
+  @override
+  late final GeneratedColumn<int> attempts = GeneratedColumn<int>(
+    'attempts',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _lastErrorMeta = const VerificationMeta(
+    'lastError',
+  );
+  @override
+  late final GeneratedColumn<String> lastError = GeneratedColumn<String>(
+    'last_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    publicId,
+    attempts,
+    lastError,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'pending_cloudinary_deletions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PendingCloudinaryDeletion> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('public_id')) {
+      context.handle(
+        _publicIdMeta,
+        publicId.isAcceptableOrUnknown(data['public_id']!, _publicIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_publicIdMeta);
+    }
+    if (data.containsKey('attempts')) {
+      context.handle(
+        _attemptsMeta,
+        attempts.isAcceptableOrUnknown(data['attempts']!, _attemptsMeta),
+      );
+    }
+    if (data.containsKey('last_error')) {
+      context.handle(
+        _lastErrorMeta,
+        lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PendingCloudinaryDeletion map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PendingCloudinaryDeletion(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      publicId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}public_id'],
+      )!,
+      attempts: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}attempts'],
+      )!,
+      lastError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_error'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PendingCloudinaryDeletionsTable createAlias(String alias) {
+    return $PendingCloudinaryDeletionsTable(attachedDatabase, alias);
+  }
+}
+
+class PendingCloudinaryDeletion extends DataClass
+    implements Insertable<PendingCloudinaryDeletion> {
+  final String id;
+  final String publicId;
+  final int attempts;
+  final String? lastError;
+  final DateTime createdAt;
+  const PendingCloudinaryDeletion({
+    required this.id,
+    required this.publicId,
+    required this.attempts,
+    this.lastError,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['public_id'] = Variable<String>(publicId);
+    map['attempts'] = Variable<int>(attempts);
+    if (!nullToAbsent || lastError != null) {
+      map['last_error'] = Variable<String>(lastError);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  PendingCloudinaryDeletionsCompanion toCompanion(bool nullToAbsent) {
+    return PendingCloudinaryDeletionsCompanion(
+      id: Value(id),
+      publicId: Value(publicId),
+      attempts: Value(attempts),
+      lastError: lastError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastError),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory PendingCloudinaryDeletion.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PendingCloudinaryDeletion(
+      id: serializer.fromJson<String>(json['id']),
+      publicId: serializer.fromJson<String>(json['publicId']),
+      attempts: serializer.fromJson<int>(json['attempts']),
+      lastError: serializer.fromJson<String?>(json['lastError']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'publicId': serializer.toJson<String>(publicId),
+      'attempts': serializer.toJson<int>(attempts),
+      'lastError': serializer.toJson<String?>(lastError),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  PendingCloudinaryDeletion copyWith({
+    String? id,
+    String? publicId,
+    int? attempts,
+    Value<String?> lastError = const Value.absent(),
+    DateTime? createdAt,
+  }) => PendingCloudinaryDeletion(
+    id: id ?? this.id,
+    publicId: publicId ?? this.publicId,
+    attempts: attempts ?? this.attempts,
+    lastError: lastError.present ? lastError.value : this.lastError,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  PendingCloudinaryDeletion copyWithCompanion(
+    PendingCloudinaryDeletionsCompanion data,
+  ) {
+    return PendingCloudinaryDeletion(
+      id: data.id.present ? data.id.value : this.id,
+      publicId: data.publicId.present ? data.publicId.value : this.publicId,
+      attempts: data.attempts.present ? data.attempts.value : this.attempts,
+      lastError: data.lastError.present ? data.lastError.value : this.lastError,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PendingCloudinaryDeletion(')
+          ..write('id: $id, ')
+          ..write('publicId: $publicId, ')
+          ..write('attempts: $attempts, ')
+          ..write('lastError: $lastError, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, publicId, attempts, lastError, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PendingCloudinaryDeletion &&
+          other.id == this.id &&
+          other.publicId == this.publicId &&
+          other.attempts == this.attempts &&
+          other.lastError == this.lastError &&
+          other.createdAt == this.createdAt);
+}
+
+class PendingCloudinaryDeletionsCompanion
+    extends UpdateCompanion<PendingCloudinaryDeletion> {
+  final Value<String> id;
+  final Value<String> publicId;
+  final Value<int> attempts;
+  final Value<String?> lastError;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const PendingCloudinaryDeletionsCompanion({
+    this.id = const Value.absent(),
+    this.publicId = const Value.absent(),
+    this.attempts = const Value.absent(),
+    this.lastError = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PendingCloudinaryDeletionsCompanion.insert({
+    required String id,
+    required String publicId,
+    this.attempts = const Value.absent(),
+    this.lastError = const Value.absent(),
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       publicId = Value(publicId),
+       createdAt = Value(createdAt);
+  static Insertable<PendingCloudinaryDeletion> custom({
+    Expression<String>? id,
+    Expression<String>? publicId,
+    Expression<int>? attempts,
+    Expression<String>? lastError,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (publicId != null) 'public_id': publicId,
+      if (attempts != null) 'attempts': attempts,
+      if (lastError != null) 'last_error': lastError,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PendingCloudinaryDeletionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? publicId,
+    Value<int>? attempts,
+    Value<String?>? lastError,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return PendingCloudinaryDeletionsCompanion(
+      id: id ?? this.id,
+      publicId: publicId ?? this.publicId,
+      attempts: attempts ?? this.attempts,
+      lastError: lastError ?? this.lastError,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (publicId.present) {
+      map['public_id'] = Variable<String>(publicId.value);
+    }
+    if (attempts.present) {
+      map['attempts'] = Variable<int>(attempts.value);
+    }
+    if (lastError.present) {
+      map['last_error'] = Variable<String>(lastError.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PendingCloudinaryDeletionsCompanion(')
+          ..write('id: $id, ')
+          ..write('publicId: $publicId, ')
+          ..write('attempts: $attempts, ')
+          ..write('lastError: $lastError, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2798,6 +3224,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CalculationCacheTable calculationCache = $CalculationCacheTable(
     this,
   );
+  late final $PendingCloudinaryDeletionsTable pendingCloudinaryDeletions =
+      $PendingCloudinaryDeletionsTable(this);
+  late final Index recipesCollectionUpdatedIdx = Index(
+    'recipes_collection_updated_idx',
+    'CREATE INDEX recipes_collection_updated_idx ON recipes (collection_id, updated_at)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2807,6 +3239,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     breadCollections,
     recipes,
     calculationCache,
+    pendingCloudinaryDeletions,
+    recipesCollectionUpdatedIdx,
   ];
 }
 
@@ -3447,13 +3881,14 @@ typedef $$BreadCollectionsTableProcessedTableManager =
 typedef $$RecipesTableCreateCompanionBuilder = RecipesCompanion Function({
   required String id,
   Value<String?> userId,
-  required String collectionId,
+  Value<String?> collectionId,
   required String title,
   Value<String?> notes,
   required String mode,
   required String ingredientsList,
   Value<String?> prefermentData,
   required String yieldConfig,
+  Value<String?> portioningConfig,
   required double totalMassGrams,
   Value<double?> latitude,
   Value<double?> longitude,
@@ -3470,13 +3905,14 @@ typedef $$RecipesTableCreateCompanionBuilder = RecipesCompanion Function({
 typedef $$RecipesTableUpdateCompanionBuilder = RecipesCompanion Function({
   Value<String> id,
   Value<String?> userId,
-  Value<String> collectionId,
+  Value<String?> collectionId,
   Value<String> title,
   Value<String?> notes,
   Value<String> mode,
   Value<String> ingredientsList,
   Value<String?> prefermentData,
   Value<String> yieldConfig,
+  Value<String?> portioningConfig,
   Value<double> totalMassGrams,
   Value<double?> latitude,
   Value<double?> longitude,
@@ -3542,6 +3978,11 @@ class $$RecipesTableFilterComposer
 
   ColumnFilters<String> get yieldConfig => $composableBuilder(
     column: $table.yieldConfig,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get portioningConfig => $composableBuilder(
+    column: $table.portioningConfig,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3655,6 +4096,11 @@ class $$RecipesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get portioningConfig => $composableBuilder(
+    column: $table.portioningConfig,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get totalMassGrams => $composableBuilder(
     column: $table.totalMassGrams,
     builder: (column) => ColumnOrderings(column),
@@ -3755,6 +4201,11 @@ class $$RecipesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get portioningConfig => $composableBuilder(
+    column: $table.portioningConfig,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get totalMassGrams => $composableBuilder(
     column: $table.totalMassGrams,
     builder: (column) => column,
@@ -3831,13 +4282,14 @@ class $$RecipesTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String?> userId = const Value.absent(),
-                Value<String> collectionId = const Value.absent(),
+                Value<String?> collectionId = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<String> mode = const Value.absent(),
                 Value<String> ingredientsList = const Value.absent(),
                 Value<String?> prefermentData = const Value.absent(),
                 Value<String> yieldConfig = const Value.absent(),
+                Value<String?> portioningConfig = const Value.absent(),
                 Value<double> totalMassGrams = const Value.absent(),
                 Value<double?> latitude = const Value.absent(),
                 Value<double?> longitude = const Value.absent(),
@@ -3860,6 +4312,7 @@ class $$RecipesTableTableManager
                 ingredientsList: ingredientsList,
                 prefermentData: prefermentData,
                 yieldConfig: yieldConfig,
+                portioningConfig: portioningConfig,
                 totalMassGrams: totalMassGrams,
                 latitude: latitude,
                 longitude: longitude,
@@ -3877,13 +4330,14 @@ class $$RecipesTableTableManager
               ({
                 required String id,
                 Value<String?> userId = const Value.absent(),
-                required String collectionId,
+                Value<String?> collectionId = const Value.absent(),
                 required String title,
                 Value<String?> notes = const Value.absent(),
                 required String mode,
                 required String ingredientsList,
                 Value<String?> prefermentData = const Value.absent(),
                 required String yieldConfig,
+                Value<String?> portioningConfig = const Value.absent(),
                 required double totalMassGrams,
                 Value<double?> latitude = const Value.absent(),
                 Value<double?> longitude = const Value.absent(),
@@ -3906,6 +4360,7 @@ class $$RecipesTableTableManager
                 ingredientsList: ingredientsList,
                 prefermentData: prefermentData,
                 yieldConfig: yieldConfig,
+                portioningConfig: portioningConfig,
                 totalMassGrams: totalMassGrams,
                 latitude: latitude,
                 longitude: longitude,
@@ -4175,6 +4630,237 @@ typedef $$CalculationCacheTableProcessedTableManager =
       CalculationCacheData,
       PrefetchHooks Function()
     >;
+typedef $$PendingCloudinaryDeletionsTableCreateCompanionBuilder =
+    PendingCloudinaryDeletionsCompanion Function({
+      required String id,
+      required String publicId,
+      Value<int> attempts,
+      Value<String?> lastError,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$PendingCloudinaryDeletionsTableUpdateCompanionBuilder =
+    PendingCloudinaryDeletionsCompanion Function({
+      Value<String> id,
+      Value<String> publicId,
+      Value<int> attempts,
+      Value<String?> lastError,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+class $$PendingCloudinaryDeletionsTableFilterComposer
+    extends Composer<_$AppDatabase, $PendingCloudinaryDeletionsTable> {
+  $$PendingCloudinaryDeletionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get publicId => $composableBuilder(
+    column: $table.publicId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get attempts => $composableBuilder(
+    column: $table.attempts,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastError => $composableBuilder(
+    column: $table.lastError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PendingCloudinaryDeletionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PendingCloudinaryDeletionsTable> {
+  $$PendingCloudinaryDeletionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get publicId => $composableBuilder(
+    column: $table.publicId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get attempts => $composableBuilder(
+    column: $table.attempts,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastError => $composableBuilder(
+    column: $table.lastError,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PendingCloudinaryDeletionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PendingCloudinaryDeletionsTable> {
+  $$PendingCloudinaryDeletionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get publicId =>
+      $composableBuilder(column: $table.publicId, builder: (column) => column);
+
+  GeneratedColumn<int> get attempts =>
+      $composableBuilder(column: $table.attempts, builder: (column) => column);
+
+  GeneratedColumn<String> get lastError =>
+      $composableBuilder(column: $table.lastError, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$PendingCloudinaryDeletionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PendingCloudinaryDeletionsTable,
+          PendingCloudinaryDeletion,
+          $$PendingCloudinaryDeletionsTableFilterComposer,
+          $$PendingCloudinaryDeletionsTableOrderingComposer,
+          $$PendingCloudinaryDeletionsTableAnnotationComposer,
+          $$PendingCloudinaryDeletionsTableCreateCompanionBuilder,
+          $$PendingCloudinaryDeletionsTableUpdateCompanionBuilder,
+          (
+            PendingCloudinaryDeletion,
+            BaseReferences<
+              _$AppDatabase,
+              $PendingCloudinaryDeletionsTable,
+              PendingCloudinaryDeletion
+            >,
+          ),
+          PendingCloudinaryDeletion,
+          PrefetchHooks Function()
+        > {
+  $$PendingCloudinaryDeletionsTableTableManager(
+    _$AppDatabase db,
+    $PendingCloudinaryDeletionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PendingCloudinaryDeletionsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$PendingCloudinaryDeletionsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$PendingCloudinaryDeletionsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> publicId = const Value.absent(),
+                Value<int> attempts = const Value.absent(),
+                Value<String?> lastError = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PendingCloudinaryDeletionsCompanion(
+                id: id,
+                publicId: publicId,
+                attempts: attempts,
+                lastError: lastError,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String publicId,
+                Value<int> attempts = const Value.absent(),
+                Value<String?> lastError = const Value.absent(),
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PendingCloudinaryDeletionsCompanion.insert(
+                id: id,
+                publicId: publicId,
+                attempts: attempts,
+                lastError: lastError,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $PendingCloudinaryDeletionsTable,
+                    PendingCloudinaryDeletion
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PendingCloudinaryDeletionsTable,
+                    PendingCloudinaryDeletion
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PendingCloudinaryDeletionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PendingCloudinaryDeletionsTable,
+      PendingCloudinaryDeletion,
+      $$PendingCloudinaryDeletionsTableFilterComposer,
+      $$PendingCloudinaryDeletionsTableOrderingComposer,
+      $$PendingCloudinaryDeletionsTableAnnotationComposer,
+      $$PendingCloudinaryDeletionsTableCreateCompanionBuilder,
+      $$PendingCloudinaryDeletionsTableUpdateCompanionBuilder,
+      (
+        PendingCloudinaryDeletion,
+        BaseReferences<
+          _$AppDatabase,
+          $PendingCloudinaryDeletionsTable,
+          PendingCloudinaryDeletion
+        >,
+      ),
+      PendingCloudinaryDeletion,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4187,4 +4873,10 @@ class $AppDatabaseManager {
       $$RecipesTableTableManager(_db, _db.recipes);
   $$CalculationCacheTableTableManager get calculationCache =>
       $$CalculationCacheTableTableManager(_db, _db.calculationCache);
+  $$PendingCloudinaryDeletionsTableTableManager
+  get pendingCloudinaryDeletions =>
+      $$PendingCloudinaryDeletionsTableTableManager(
+        _db,
+        _db.pendingCloudinaryDeletions,
+      );
 }

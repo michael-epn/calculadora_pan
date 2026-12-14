@@ -61,6 +61,11 @@ void main() {
             targetValue: 1,
             unit: 'g',
           ),
+          portioningConfig: const YieldConfig(
+            type: YieldType.byWeight,
+            targetValue: 250,
+            unit: 'g',
+          ),
           totalMassGrams: 400,
           localPhotoThumbnailPath: 'thumbnail.jpg',
         ),
@@ -72,6 +77,170 @@ void main() {
           (await database.watchRecipes(collection.id).first).single;
       expect(savedRecipe.title, 'Pan guardado');
       expect(savedRecipe.localPhotoThumbnailPath, 'thumbnail.jpg');
+      expect(savedRecipe.portioningConfig?.targetValue, 250);
+    },
+  );
+
+  test(
+    'moves collection recipes to all recipes by setting collectionId null',
+    () async {
+      final collection = BreadCollection(name: 'Recetas guardadas');
+      await database.saveCollection(collection);
+      await database.saveRecipe(
+        Recipe(
+          collectionId: collection.id,
+          title: 'Pan conservado',
+          mode: RecipeMode.fromScratch,
+          ingredientsList: const [RecipeIngredient(name: 'Harina', grams: 300)],
+          yieldConfig: const YieldConfig(
+            type: YieldType.byUnit,
+            targetValue: 1,
+            unit: 'pieza',
+          ),
+          totalMassGrams: 300,
+        ),
+      );
+
+      await database.deleteCollection(collection.id, deleteRecipes: false);
+
+      final allRecipes = await database
+          .watchRecipes(AppDatabase.allRecipesCollectionId)
+          .first;
+      expect(allRecipes, hasLength(1));
+      expect(allRecipes.single.collectionId, isNull);
+      expect(allRecipes.single.title, 'Pan conservado');
+      expect(await database.watchCollections().first, isEmpty);
+    },
+  );
+
+  test(
+    'queues Cloudinary deletion when a collection is deleted with recipes',
+    () async {
+      final collection = BreadCollection(name: 'Temporal');
+      await database.saveCollection(collection);
+      await database.saveRecipe(
+        Recipe(
+          collectionId: collection.id,
+          title: 'Pan con foto',
+          mode: RecipeMode.fromScratch,
+          ingredientsList: const [RecipeIngredient(name: 'Harina', grams: 300)],
+          yieldConfig: const YieldConfig(
+            type: YieldType.byUnit,
+            targetValue: 1,
+            unit: 'pieza',
+          ),
+          totalMassGrams: 300,
+          photoPublicId: 'recipes/pan-con-foto',
+        ),
+      );
+
+      await database.deleteCollection(collection.id, deleteRecipes: true);
+
+      expect(await database.watchRecipes(collection.id).first, isEmpty);
+      final pending = await database.getPendingCloudinaryDeletions();
+      expect(pending, hasLength(1));
+      expect(pending.single.publicId, 'recipes/pan-con-foto');
+    },
+  );
+
+  test(
+    'queues the previous Cloudinary image when a recipe photo is removed',
+    () async {
+      final recipe = Recipe(
+        collectionId: null,
+        title: 'Pan con imagen',
+        mode: RecipeMode.fromScratch,
+        ingredientsList: const [RecipeIngredient(name: 'Harina', grams: 300)],
+        yieldConfig: const YieldConfig(
+          type: YieldType.byUnit,
+          targetValue: 1,
+          unit: 'pieza',
+        ),
+        totalMassGrams: 300,
+        photoPublicId: 'recipes/old-image',
+      );
+      await database.saveRecipe(recipe);
+
+      await database.saveRecipe(
+        Recipe(
+          id: recipe.id,
+          collectionId: recipe.collectionId,
+          title: recipe.title,
+          mode: recipe.mode,
+          ingredientsList: recipe.ingredientsList,
+          yieldConfig: recipe.yieldConfig,
+          totalMassGrams: recipe.totalMassGrams,
+          syncStatus: SyncStatus.pendingUpdate,
+          createdAt: recipe.createdAt,
+          updatedAt: DateTime.utc(2026, 1, 2),
+        ),
+      );
+
+      final pending = await database.getPendingCloudinaryDeletions();
+      expect(pending, hasLength(1));
+      expect(pending.single.publicId, 'recipes/old-image');
+    },
+  );
+
+  test(
+    'migrates v2 recipes to nullable collections and portioning config',
+    () async {
+      await database.close();
+      database = AppDatabase(
+        NativeDatabase.memory(
+          setup: (rawDatabase) {
+            rawDatabase.execute('''
+            CREATE TABLE recipes (
+              id TEXT NOT NULL PRIMARY KEY,
+              user_id TEXT,
+              collection_id TEXT NOT NULL,
+              title TEXT NOT NULL,
+              notes TEXT,
+              mode TEXT NOT NULL,
+              ingredients_list TEXT NOT NULL,
+              preferment_data TEXT,
+              yield_config TEXT NOT NULL,
+              total_mass_grams REAL NOT NULL,
+              latitude REAL,
+              longitude REAL,
+              location_name TEXT,
+              photo_url TEXT,
+              photo_public_id TEXT,
+              local_photo_path TEXT,
+              local_photo_thumbnail_path TEXT,
+              sync_status TEXT NOT NULL,
+              created_at INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL
+            )
+          ''');
+            rawDatabase.execute('PRAGMA user_version = 2');
+            rawDatabase.execute(
+              '''
+            INSERT INTO recipes (
+                id, collection_id, title, mode, ingredients_list, yield_config,
+                total_mass_grams, sync_status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''',
+              [
+                'legacy-recipe',
+                'legacy-collection',
+                'Pan legado',
+                'fromScratch',
+                '[{"name":"Harina","grams":300}]',
+                '{"type":"byUnit","targetValue":1,"unit":"pieza"}',
+                300,
+                'synced',
+                DateTime.utc(2025).millisecondsSinceEpoch,
+                DateTime.utc(2025).millisecondsSinceEpoch,
+              ],
+            );
+          },
+        ),
+      );
+
+      final migrated = await database.watchRecipe('legacy-recipe').first;
+      expect(migrated?.collectionId, 'legacy-collection');
+      expect(migrated?.portioningConfig, isNull);
     },
   );
 

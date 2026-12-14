@@ -48,3 +48,18 @@ El modo Claro/Oscuro/Sistema se guarda con SharedPreferences. La pantalla se
 mantiene activa en Calculadora y en la lectura de recetas y se libera al salir.
 El diseño mantiene los controles táctiles principales con un mínimo de 48 dp y
 las pantallas de contenido se pueden desplazar en dispositivos estrechos.
+
+## Librería y limpieza de imágenes
+
+Las recetas sin colección usan `collectionId: null` y aparecen en “Todas las
+recetas”. Al borrar una colección se puede conservar sus recetas en esa vista o
+marcarlas para eliminación. Los cambios de colección, receta y porcionado se
+guardan localmente en SQLite; el porcionado se persiste separado de la fórmula
+original.
+
+Al sustituir o borrar una foto alojada en Cloudinary, su `photoPublicId` queda
+en la tabla local `PendingCloudinaryDeletions`. El procesador reintenta cuando
+detecta conectividad y llama a la Cloud Function callable
+`deleteCloudinaryImages` con `{ "publicIds": ["..."] }`. La función debe validar
+la solicitud y guardar el API Secret exclusivamente en el servidor; la app no
+contiene dicho secreto.
