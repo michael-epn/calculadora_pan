@@ -9,7 +9,9 @@ import 'database/app_database.dart';
 import '../features/account/domain/user_profile.dart';
 import '../features/account/data/cloudinary_uploader.dart';
 import '../features/account/data/firebase_auth_service.dart';
+import '../features/account/data/google_drive_backup_service.dart';
 import '../features/account/data/offline_sync_coordinator.dart';
+import '../features/account/data/portable_backup_service.dart';
 import '../features/calculator/domain/calculation_cache_item.dart';
 import '../features/library/domain/bread_collection.dart';
 import '../features/library/domain/recipe.dart';
@@ -35,6 +37,16 @@ final firebaseAuthServiceProvider = Provider<FirebaseAuthService>(
   (ref) => FirebaseAuthService(
     auth: ref.watch(firebaseAuthProvider),
     googleWebClientId: appConfig.googleWebClientId,
+  ),
+);
+
+final portableBackupServiceProvider = Provider<PortableBackupService>(
+  (ref) => PortableBackupService(database: ref.watch(appDatabaseProvider)),
+);
+
+final googleDriveBackupServiceProvider = Provider<GoogleDriveBackupService>(
+  (ref) => GoogleDriveBackupService(
+    authService: ref.watch(firebaseAuthServiceProvider),
   ),
 );
 

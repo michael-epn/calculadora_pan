@@ -22,6 +22,7 @@ class FirebaseAuthService {
   final GoogleSignIn _googleSignIn;
   final String googleWebClientId;
   Future<void>? _googleInitialization;
+  GoogleSignInAccount? _googleAccount;
 
   Future<UserCredential> signInWithEmail(String email, String password) =>
       _auth.signInWithEmailAndPassword(email: email.trim(), password: password);
@@ -36,6 +37,7 @@ class FirebaseAuthService {
     await _initializeGoogleSignIn();
     final account = await _googleSignIn.authenticate(scopeHint: googleScopes);
     await account.authorizationClient.authorizeScopes(googleScopes);
+    _googleAccount = account;
     final idToken = account.authentication.idToken;
     if (idToken == null || idToken.isEmpty) {
       throw Exception('Google no devolvió un token de identidad.');
@@ -55,7 +57,26 @@ class FirebaseAuthService {
       await _initializeGoogleSignIn();
       await _googleSignIn.signOut();
     }
+    _googleAccount = null;
     await _auth.signOut();
+  }
+
+  Future<Map<String, String>> googleDriveAuthorizationHeaders() async {
+    await _initializeGoogleSignIn();
+    var account = _googleAccount;
+    account ??= await _googleSignIn.attemptLightweightAuthentication();
+    account ??= await _googleSignIn.authenticate(
+      scopeHint: const ['https://www.googleapis.com/auth/drive.file'],
+    );
+    _googleAccount = account;
+    final headers = await account.authorizationClient.authorizationHeaders(
+      const ['https://www.googleapis.com/auth/drive.file'],
+      promptIfNecessary: true,
+    );
+    if (headers == null) {
+      throw StateError('No se pudo obtener autorización para Google Drive.');
+    }
+    return headers;
   }
 
   Future<void> _initializeGoogleSignIn() async {

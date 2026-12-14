@@ -103,6 +103,18 @@ class PendingCloudinaryDeletions extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+class PortableImportResult {
+  const PortableImportResult({
+    required this.importedCollectionIds,
+    required this.importedRecipeIds,
+    required this.profileImported,
+  });
+
+  final Set<String> importedCollectionIds;
+  final Set<String> importedRecipeIds;
+  final bool profileImported;
+}
+
 @DriftDatabase(
   tables: [
     UserProfiles,
@@ -704,6 +716,215 @@ class AppDatabase extends _$AppDatabase {
       recipes: recipeRows.map(_recipeFromRow).toList(),
       calculations: calculationRows.map(_cacheItemFromRow).toList(),
     );
+  }
+
+  Future<AppExportDto> exportPortableData({required String? userId}) async {
+    final profile = await getProfileForUser(userId);
+    final collectionRows =
+        await (select(breadCollections)..where(
+              (row) =>
+                  row.id.isNotValue(allRecipesCollectionId) &
+                  row.syncStatus.isNotValue(SyncStatus.pendingDelete.name),
+            ))
+            .get();
+    final recipeRows =
+        await (select(recipes)..where(
+              (row) => row.syncStatus.isNotValue(SyncStatus.pendingDelete.name),
+            ))
+            .get();
+    return AppExportDto(
+      profile: profile,
+      collections: collectionRows.map(_collectionFromRow).toList(),
+      recipes: recipeRows.map(_recipeFromRow).toList(),
+    );
+  }
+
+  Future<bool> hasPortableLibraryData() async {
+    final collections =
+        await (selectOnly(breadCollections)
+              ..addColumns([breadCollections.id.count()])
+              ..where(
+                breadCollections.id.isNotValue(allRecipesCollectionId) &
+                    breadCollections.syncStatus.isNotValue(
+                      SyncStatus.pendingDelete.name,
+                    ),
+              ))
+            .map((row) => row.read(breadCollections.id.count()) ?? 0)
+            .getSingle();
+    if (collections > 0) return true;
+    final recipesCount =
+        await (selectOnly(recipes)
+              ..addColumns([recipes.id.count()])
+              ..where(
+                recipes.syncStatus.isNotValue(SyncStatus.pendingDelete.name),
+              ))
+            .map((row) => row.read(recipes.id.count()) ?? 0)
+            .getSingle();
+    return recipesCount > 0;
+  }
+
+  Future<PortableImportResult> importPortableData(
+    AppExportDto archive, {
+    required bool replaceExisting,
+    required String? userId,
+    required bool enqueueCloudinaryDeletions,
+  }) async {
+    if (archive.schemaVersion != 1) {
+      throw FormatException(
+        'Unsupported schema_version: ${archive.schemaVersion}',
+      );
+    }
+
+    return transaction(() async {
+      if (replaceExisting) {
+        final oldRecipes = await select(recipes).get();
+        final oldProfiles = await select(userProfiles).get();
+        final incomingPublicIds = {
+          for (final recipe in archive.recipes)
+            if (recipe.photoPublicId != null) recipe.photoPublicId!,
+          if (archive.profile?.photoPublicId != null)
+            archive.profile!.photoPublicId!,
+        };
+        if (enqueueCloudinaryDeletions) {
+          for (final recipe in oldRecipes) {
+            if (!incomingPublicIds.contains(recipe.photoPublicId)) {
+              await _enqueueCloudinaryDeletion(recipe.photoPublicId);
+            }
+          }
+          for (final profile in oldProfiles) {
+            if (!incomingPublicIds.contains(profile.photoPublicId)) {
+              await _enqueueCloudinaryDeletion(profile.photoPublicId);
+            }
+          }
+        }
+        await delete(recipes).go();
+        await (delete(
+          breadCollections,
+        )..where((row) => row.id.isNotValue(allRecipesCollectionId))).go();
+        await delete(userProfiles).go();
+        await (update(
+          breadCollections,
+        )..where((row) => row.id.equals(allRecipesCollectionId))).write(
+          BreadCollectionsCompanion(
+            recipeCount: const Value(0),
+            updatedAt: Value(DateTime.now().toUtc()),
+          ),
+        );
+      }
+
+      final existingCollectionIds = replaceExisting
+          ? <String>{}
+          : (await select(breadCollections).get()).map((row) => row.id).toSet();
+      final existingRecipeIds = replaceExisting
+          ? <String>{}
+          : (await select(recipes).get()).map((row) => row.id).toSet();
+      final importedCollectionIds = <String>{};
+      final importedRecipeIds = <String>{};
+      final affectedCollectionIds = <String>{};
+
+      for (final collection in archive.collections) {
+        if (collection.id == allRecipesCollectionId) {
+          throw const FormatException(
+            'El respaldo contiene una colección reservada.',
+          );
+        }
+        if (!existingCollectionIds.add(collection.id)) continue;
+        await into(breadCollections).insert(
+          BreadCollectionsCompanion.insert(
+            id: collection.id,
+            userId: Value(userId),
+            name: collection.name,
+            recipeCount: const Value(0),
+            syncStatus: userId == null
+                ? SyncStatus.synced.name
+                : SyncStatus.pendingCreate.name,
+            createdAt: collection.createdAt,
+            updatedAt: collection.updatedAt,
+          ),
+        );
+        importedCollectionIds.add(collection.id);
+      }
+
+      for (final recipe in archive.recipes) {
+        if (!existingRecipeIds.add(recipe.id)) continue;
+        await _insertRecipe(
+          Recipe(
+            id: recipe.id,
+            userId: userId,
+            collectionId: recipe.collectionId,
+            title: recipe.title,
+            notes: recipe.notes,
+            mode: recipe.mode,
+            ingredientsList: recipe.ingredientsList,
+            prefermentData: recipe.prefermentData,
+            yieldConfig: recipe.yieldConfig,
+            portioningConfig: recipe.portioningConfig,
+            totalMassGrams: recipe.totalMassGrams,
+            latitude: recipe.latitude,
+            longitude: recipe.longitude,
+            locationName: recipe.locationName,
+            photoUrl: recipe.photoUrl,
+            photoPublicId: recipe.photoPublicId,
+            localPhotoPath: recipe.localPhotoPath,
+            localPhotoThumbnailPath: recipe.localPhotoThumbnailPath,
+            syncStatus: userId == null
+                ? SyncStatus.synced
+                : SyncStatus.pendingCreate,
+            createdAt: recipe.createdAt,
+            updatedAt: recipe.updatedAt,
+          ),
+        );
+        importedRecipeIds.add(recipe.id);
+        if (recipe.collectionId != null) {
+          affectedCollectionIds.add(recipe.collectionId!);
+        }
+      }
+
+      var importedProfile = false;
+      final profileRows =
+          await (select(userProfiles)..where(
+                (row) => userId == null
+                    ? row.userId.isNull()
+                    : row.userId.equals(userId),
+              ))
+              .get();
+      if (archive.profile != null && (replaceExisting || profileRows.isEmpty)) {
+        final profile = archive.profile!;
+        final conflictingId = await (select(
+          userProfiles,
+        )..where((row) => row.id.equals(profile.id))).getSingleOrNull();
+        await into(userProfiles).insert(
+          UserProfilesCompanion.insert(
+            id: conflictingId == null ? profile.id : const Uuid().v4(),
+            uid: userId ?? 'guest',
+            userId: Value(userId),
+            fullName: profile.fullName,
+            phone: profile.phone,
+            bakeryName: Value(profile.bakeryName),
+            photoUrl: Value(profile.photoUrl),
+            photoPublicId: Value(profile.photoPublicId),
+            localPhotoPath: Value(profile.localPhotoPath),
+            localPhotoThumbnailPath: Value(profile.localPhotoThumbnailPath),
+            syncStatus: userId == null
+                ? SyncStatus.synced.name
+                : SyncStatus.pendingCreate.name,
+            createdAt: profile.createdAt,
+            updatedAt: profile.updatedAt,
+          ),
+        );
+        importedProfile = true;
+      }
+
+      affectedCollectionIds.addAll(importedCollectionIds);
+      for (final collectionId in affectedCollectionIds) {
+        await _refreshSyncedCollectionCount(collectionId);
+      }
+      return PortableImportResult(
+        importedCollectionIds: importedCollectionIds,
+        importedRecipeIds: importedRecipeIds,
+        profileImported: importedProfile,
+      );
+    });
   }
 
   Future<void> importData(AppExportDto archive) async {

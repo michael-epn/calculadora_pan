@@ -1,15 +1,20 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../core/database/sync_status.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../calculator/data/recipe_photo_compressor.dart';
+import '../data/google_drive_backup_service.dart';
+import '../data/portable_backup_service.dart';
 import '../domain/user_profile.dart';
 
 class AccountPage extends ConsumerStatefulWidget {
@@ -31,6 +36,9 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   bool _removePhoto = false;
   bool _saving = false;
   bool _processingPhoto = false;
+  bool _backupBusy = false;
+  double? _backupProgress;
+  String? _backupStatus;
 
   @override
   void dispose() {
@@ -132,6 +140,241 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _savePortableBackup() =>
+      _runBackupTask('Preparando el respaldo…', () async {
+        final backup = await _createPortableBackup();
+        final savedUri = await FilePicker.saveFile(
+          fileName: backup.fileName,
+          bytes: backup.bytes,
+          mimeType: 'application/zip',
+          dialogTitle: 'Guardar respaldo de Calculadora de Pan',
+        );
+        if (savedUri != null) _showMessage('Respaldo guardado correctamente.');
+      });
+
+  Future<void> _sharePortableBackup() =>
+      _runBackupTask('Preparando el respaldo…', () async {
+        final backup = await _createPortableBackup();
+        final directory = await getTemporaryDirectory();
+        final file = File(
+          '${directory.path}${Platform.pathSeparator}${backup.fileName}',
+        );
+        await file.writeAsBytes(backup.bytes, flush: true);
+        try {
+          await SharePlus.instance.share(
+            ShareParams(
+              files: [XFile(file.path)],
+              subject: 'Respaldo de Calculadora de Pan',
+            ),
+          );
+        } finally {
+          if (await file.exists()) await file.delete();
+        }
+      });
+
+  Future<PortableBackupArchive> _createPortableBackup() => ref
+      .read(portableBackupServiceProvider)
+      .createBackup(userId: ref.read(firebaseAuthProvider).currentUser?.uid);
+
+  Future<void> _importPortableBackup() =>
+      _runBackupTask('Validando el archivo…', () async {
+        final files = await FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const ['zip'],
+          dialogTitle: 'Seleccionar respaldo de Calculadora de Pan',
+        );
+        if (files.isEmpty) return;
+        final bytes = await files.single.readAsBytes();
+        await _validateAndImportBackup(bytes);
+      });
+
+  Future<void> _uploadBackupToDrive() =>
+      _runBackupTask('Preparando el respaldo…', () async {
+        final backup = await _createPortableBackup();
+        setState(() {
+          _backupStatus = 'Subiendo a Google Drive…';
+          _backupProgress = 0;
+        });
+        await ref
+            .read(googleDriveBackupServiceProvider)
+            .uploadBackup(
+              backup.fileName,
+              backup.bytes,
+              onProgress: (progress) {
+                if (mounted) setState(() => _backupProgress = progress);
+              },
+            );
+        _showMessage('Respaldo subido a Google Drive.');
+      });
+
+  Future<void> _restoreBackupFromDrive() => _runBackupTask('Buscando respaldos en Google Drive…', () async {
+    final drive = ref.read(googleDriveBackupServiceProvider);
+    final backups = await drive.listBackups();
+    if (!mounted) return;
+    if (backups.isEmpty) {
+      _showMessage('No hay respaldos de Calculadora de Pan en Google Drive.');
+      return;
+    }
+    final selected = await showDialog<DriveBackupFile>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Respaldos en Google Drive'),
+        children: [
+          for (final backup in backups)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, backup),
+              child: SizedBox(
+                height: 48,
+                child: Row(
+                  children: [
+                    const Icon(Icons.archive_outlined),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(backup.name),
+                          Text(
+                            '${_formatBytes(backup.sizeBytes)}'
+                            '${backup.modifiedTime == null ? '' : ' · ${backup.modifiedTime!.toLocal()}'}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (selected == null || !mounted) return;
+
+    setState(() {
+      _backupStatus = 'Descargando ${selected.name}…';
+      _backupProgress = null;
+    });
+    final cachedFile = await drive.downloadBackupToCache(selected.id);
+    try {
+      final bytes = await cachedFile.readAsBytes();
+      await _validateAndImportBackup(bytes);
+    } finally {
+      if (await cachedFile.exists()) await cachedFile.delete();
+    }
+  });
+
+  Future<void> _validateAndImportBackup(List<int> bytes) async {
+    final service = ref.read(portableBackupServiceProvider);
+    final backup = await service.validateBackup(bytes);
+    if (!mounted) return;
+    if (backup.warnings.isNotEmpty) {
+      final continueImport = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Respaldo incompleto'),
+          content: SingleChildScrollView(
+            child: Text(
+              'Algunas imágenes no están disponibles y no se importarán:\n\n'
+              '${backup.warnings.join('\n')}',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Continuar sin esas imágenes'),
+            ),
+          ],
+        ),
+      );
+      if (continueImport != true || !mounted) return;
+    }
+
+    final database = ref.read(appDatabaseProvider);
+    final hasExistingData = await database.hasPortableLibraryData();
+    if (!mounted) return;
+    var replaceExisting = false;
+    if (hasExistingData) {
+      final choice = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: const Text('Resolver conflictos'),
+          content: const Text(
+            'Ya hay colecciones o recetas en este dispositivo. Elige cómo '
+            'importar el respaldo.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Fusionar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Reemplazar todo'),
+            ),
+          ],
+        ),
+      );
+      if (choice == null || !mounted) return;
+      replaceExisting = choice;
+    }
+
+    final result = await service.importBackup(
+      backup,
+      replaceExisting: replaceExisting,
+      userId: ref.read(firebaseAuthProvider).currentUser?.uid,
+    );
+    ref.read(requestSynchronizationProvider)();
+    final summary =
+        'Importación completa: '
+        '${result.importedRecipeCount} recetas y '
+        '${result.importedCollectionCount} colecciones agregadas'
+        '${result.profileImported ? ', perfil actualizado' : ''}.';
+    _showMessage(
+      result.warnings.isEmpty
+          ? summary
+          : '$summary ${result.warnings.join(' ')}',
+    );
+  }
+
+  Future<void> _runBackupTask(
+    String status,
+    Future<void> Function() task,
+  ) async {
+    if (_backupBusy) return;
+    setState(() {
+      _backupBusy = true;
+      _backupStatus = status;
+      _backupProgress = null;
+    });
+    try {
+      await task();
+    } on Exception catch (error) {
+      _showMessage('No se pudo completar el respaldo: $error');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _backupBusy = false;
+          _backupStatus = null;
+          _backupProgress = null;
+        });
+      }
+    }
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
   Future<void> _signOut() async {
@@ -388,6 +631,80 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                 ref.read(themeModeProvider.notifier).setThemeMode(mode);
               }
             },
+          ),
+          const SizedBox(height: 28),
+          Text(
+            'Respaldo portátil',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Exporta o restaura el perfil, las colecciones y las recetas, '
+            'incluso sin conexión.',
+          ),
+          if (_backupBusy) ...[
+            const SizedBox(height: 12),
+            LinearProgressIndicator(value: _backupProgress),
+            if (_backupStatus != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(_backupStatus!),
+              ),
+          ],
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: _backupBusy ? null : _savePortableBackup,
+              icon: const Icon(Icons.save_alt),
+              label: const Text('Exportar Backup (.zip)'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: _backupBusy ? null : _sharePortableBackup,
+              icon: const Icon(Icons.share_outlined),
+              label: const Text('Compartir archivo ZIP'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: _backupBusy ? null : _importPortableBackup,
+              icon: const Icon(Icons.archive_outlined),
+              label: const Text('Importar respaldo (.zip)'),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Respaldo en Google Drive',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton.tonalIcon(
+              onPressed: _backupBusy ? null : _uploadBackupToDrive,
+              icon: const Icon(Icons.cloud_upload_outlined),
+              label: const Text('Subir respaldo a Google Drive'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton.tonalIcon(
+              onPressed: _backupBusy ? null : _restoreBackupFromDrive,
+              icon: const Icon(Icons.cloud_download_outlined),
+              label: const Text('Restaurar desde Google Drive'),
+            ),
           ),
         ],
       ),
