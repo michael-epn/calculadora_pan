@@ -2007,40 +2007,83 @@ class _RecentCalculationsSheet extends StatelessWidget {
   final List<CalculationCacheItem> items;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.75,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              'Cálculos recientes',
-              style: Theme.of(context).textTheme.titleLarge,
+  Widget build(BuildContext context) {
+    final colors = AppTheme.colorsOf(context);
+    final textTheme = Theme.of(context).textTheme;
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.75,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+              child: Text('Cálculos recientes', style: textTheme.titleLarge),
             ),
-          ),
-          Expanded(
-            child: items.isEmpty
-                ? const Center(
-                    child: Text('Todavía no hay cálculos guardados.'),
-                  )
-                : ListView(
-                    children: [
-                      for (final item in items)
-                        ListTile(
-                          leading: const Icon(Icons.history),
-                          title: Text(_summary(item)),
-                          subtitle: Text(_timestamp(context, item.timestamp)),
-                          trailing: const Icon(Icons.restore),
-                          onTap: () => Navigator.pop(context, item),
+            Expanded(
+              child: items.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Todavía no hay cálculos guardados.',
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colors.textSecondary,
                         ),
-                    ],
-                  ),
-          ),
-        ],
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                      itemCount: items.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        final isScratch =
+                            item.mode == RecipeMode.fromScratch.name;
+                        return Card(
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 6,
+                            ),
+                            leading: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: colors.softWash,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: colors.border),
+                              ),
+                              child: Icon(
+                                isScratch
+                                    ? Icons.bakery_dining_outlined
+                                    : Icons.menu_book_outlined,
+                                size: 20,
+                                color: colors.primaryCrust,
+                              ),
+                            ),
+                            title: Text(
+                              _summary(item),
+                              style: AppTheme.tabularNumber(
+                                textTheme.titleSmall,
+                              ),
+                            ),
+                            subtitle: Text(
+                              _timestamp(context, item.timestamp),
+                              style: textTheme.bodySmall,
+                            ),
+                            trailing: Icon(
+                              Icons.restore,
+                              color: colors.primaryCrust,
+                            ),
+                            onTap: () => Navigator.pop(context, item),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   String _summary(CalculationCacheItem item) {
     try {
