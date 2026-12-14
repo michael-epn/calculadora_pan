@@ -154,6 +154,8 @@ void main() {
       for (final input in [
         creationInput(butter: 9, margarine: 0, shortening: 0),
         creationInput(butter: 25.1, margarine: 0, shortening: 0),
+        creationInput(butter: 15, margarine: 10.1, shortening: 0),
+        creationInput(butter: 10, margarine: 10, shortening: 5.1),
         creationInput(butter: -1, margarine: 12, shortening: 0),
       ]) {
         expect(
@@ -161,6 +163,18 @@ void main() {
           throwsA(isA<CalculatorDomainException>()),
         );
       }
+    });
+
+    test('handles decimal sums at the 10% and 25% fat boundaries', () {
+      final atTen = engine.calculateBreadCreation(
+        creationInput(butter: 1.1, margarine: 1.2, shortening: 7.7),
+      );
+      final atTwentyFive = engine.calculateBreadCreation(
+        creationInput(butter: 8.3, margarine: 8.3, shortening: 8.4),
+      );
+
+      expect(atTen.fatPercent, 10);
+      expect(atTwentyFive.fatPercent, 25);
     });
 
     test('exposes the requested fat attribute matrix', () {

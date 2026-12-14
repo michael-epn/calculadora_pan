@@ -295,7 +295,7 @@ class CalculatorEngine {
     _requireRange(input.saltPercent, 1.5, 2, 'La sal');
     _requireRange(input.sugarPercent, 8, 15, 'El azúcar');
 
-    final fatPercent =
+    final rawFatPercent =
         input.butterPercent + input.margarinePercent + input.shorteningPercent;
     for (final entry in {
       FatType.butter: input.butterPercent,
@@ -304,12 +304,15 @@ class CalculatorEngine {
     }.entries) {
       _requireNonNegativeFinite(entry.value, 'El porcentaje de ${entry.key}');
     }
-    if (fatPercent < 10 || fatPercent > 25) {
+    const fatRangeEpsilon = 1e-9;
+    if (rawFatPercent < 10 - fatRangeEpsilon ||
+        rawFatPercent > 25 + fatRangeEpsilon) {
       throw CalculatorDomainException(
         CalculatorErrorCode.invalidFatTotal,
         'La grasa total debe estar entre 10% y 25%.',
       );
     }
+    final fatPercent = rawFatPercent.clamp(10.0, 25.0).toDouble();
 
     final eggsPercent = input.eggsEnabled
         ? _requireOptionalRange(input.eggsPercent, 10, 20, 'Los huevos')

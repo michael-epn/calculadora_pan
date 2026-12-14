@@ -162,6 +162,30 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     });
   }
 
+  double _totalFatPercent() => _selectedFats.fold<double>(
+    0,
+    (sum, fat) => sum + (_fatPercents[fat] ?? 0),
+  );
+
+  double _otherFatsPercent(FatType target) => _selectedFats
+      .where((fat) => fat != target)
+      .fold<double>(0, (sum, fat) => sum + (_fatPercents[fat] ?? 0));
+
+  double _maxAllowedForFat(FatType target) {
+    final remaining = 25.0 - _otherFatsPercent(target);
+    if (remaining <= 0) return 0;
+    final rounded = (remaining * 10000).round() / 10000;
+    return rounded.clamp(0.0, 25.0).toDouble();
+  }
+
+  String _formatPercent(double value) {
+    final rounded = (value * 100).round() / 100;
+    if ((rounded - rounded.roundToDouble()).abs() < 1e-6) {
+      return rounded.round().toString();
+    }
+    return rounded.toStringAsFixed(1);
+  }
+
   BreadCreationInput _creationInput() => BreadCreationInput(
     mainFlourGrams: _mainFlourGrams ?? 0,
     mainFlourName: _mainFlourNameController.text.trim().isEmpty
@@ -592,10 +616,6 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                 );
           _saltPercent = (data['saltPercent'] as num?)?.toDouble();
           _sugarPercent = (data['sugarPercent'] as num?)?.toDouble();
-          for (final fat in FatType.values) {
-            _fatPercents[fat] =
-                (data['${fat.name}Percent'] as num?)?.toDouble() ?? 0;
-          }
           _selectedFats
             ..clear()
             ..addAll(
@@ -603,6 +623,11 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                 (item) => FatType.values.byName(item! as String),
               ),
             );
+          for (final fat in FatType.values) {
+            _fatPercents[fat] = _selectedFats.contains(fat)
+                ? ((data['${fat.name}Percent'] as num?)?.toDouble() ?? 0)
+                : 0;
+          }
           _eggsEnabled = data['eggsEnabled'] as bool? ?? false;
           _eggsPercent = (data['eggsPercent'] as num?)?.toDouble();
           _milkEnabled = data['milkEnabled'] as bool? ?? false;
@@ -999,6 +1024,10 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                 onSelected: (selected) => _editDraft(() {
                   if (selected) {
                     _selectedFats.add(fat);
+                    final maxAllowed = _maxAllowedForFat(fat);
+                    _fatPercents[fat] = (_fatPercents[fat] ?? 0)
+                        .clamp(0.0, maxAllowed)
+                        .toDouble();
                   } else {
                     _selectedFats.remove(fat);
                     _fatPercents[fat] = 0;
@@ -1009,20 +1038,68 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         ),
         for (final fat in FatType.values)
           if (_selectedFats.contains(fat))
-            _SliderNumberField(
-              label: _fatName(fat),
-              value: _fatPercents[fat],
-              min: 0,
-              max: 25,
-              divisions: 50,
-              suffix: '%',
-              onEditing: () => _editDraft(() {}),
-              onChanged: (value) => _editDraft(() => _fatPercents[fat] = value),
-            ),
-        Text(
-          'Grasa total: '
-          '${_selectedFats.fold<double>(0, (sum, fat) => sum + _fatPercents[fat]!)}% '
-          '(rango 10–25%)',
+            () {
+              final maxAllowed = _maxAllowedForFat(fat);
+              return _SliderNumberField(
+                label: _fatName(fat),
+                value: _fatPercents[fat],
+                min: 0,
+                max: 25,
+                maxAllowed: maxAllowed,
+                helperText: _selectedFats.length > 1
+                    ? 'Máximo disponible: ${_formatPercent(maxAllowed)}% '
+                          '(límite combinado: 25%)'
+                    : null,
+                divisions: 50,
+                suffix: '%',
+                onEditing: () => _editDraft(() {}),
+                onChanged: (value) => _editDraft(() {
+                  final limit = _maxAllowedForFat(fat);
+                  _fatPercents[fat] = value.clamp(0.0, limit).toDouble();
+                }),
+              );
+            }(),
+        Builder(
+          builder: (context) {
+            final totalFat = _totalFatPercent();
+            final remainingFat = (25.0 - totalFat).clamp(0.0, 25.0).toDouble();
+            final belowMin = totalFat < 10 - 1e-9;
+            final aboveMax = totalFat > 25 + 1e-9;
+            final errorColor = Theme.of(context).colorScheme.error;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Grasa total: ${_formatPercent(totalFat)}% '
+                  '(rango permitido: 10–25% · disponible: '
+                  '${_formatPercent(remainingFat)}%)',
+                  style: aboveMax ? TextStyle(color: errorColor) : null,
+                ),
+                if (belowMin)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      _selectedFats.isEmpty
+                          ? 'Selecciona al menos una grasa hasta sumar entre 10% y 25%.'
+                          : 'Falta ${_formatPercent(10 - totalFat)}% para alcanzar el mínimo de 10%.',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: errorColor),
+                    ),
+                  ),
+                if (aboveMax)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'La suma de grasas no puede superar el 25%.',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: errorColor),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
         if (_selectedFats.isNotEmpty)
           Card(
@@ -1571,6 +1648,8 @@ class _SliderNumberField extends StatefulWidget {
     required this.max,
     required this.onChanged,
     required this.onEditing,
+    this.maxAllowed,
+    this.helperText,
     this.divisions,
     this.decimals = 1,
     this.suffix,
@@ -1580,6 +1659,8 @@ class _SliderNumberField extends StatefulWidget {
   final double? value;
   final double min;
   final double max;
+  final double? maxAllowed;
+  final String? helperText;
   final int? divisions;
   final int decimals;
   final String? suffix;
@@ -1592,25 +1673,42 @@ class _SliderNumberField extends StatefulWidget {
 
 class _SliderNumberFieldState extends State<_SliderNumberField> {
   late final TextEditingController _controller;
+  late final FocusNode _focusNode;
   bool _editing = false;
   String? _errorText;
+
+  double get _effectiveMax =>
+      (widget.maxAllowed ?? widget.max).clamp(widget.min, widget.max).toDouble();
 
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController(text: _format(widget.value));
+    _focusNode = FocusNode()..addListener(_handleFocusChange);
+  }
+
+  void _handleFocusChange() {
+    if (!_focusNode.hasFocus && _editing) {
+      _finishEditing(unfocus: false);
+    }
   }
 
   @override
   void didUpdateWidget(covariant _SliderNumberField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.value != widget.value && !_editing) {
+    if (oldWidget.value != widget.value &&
+        (!_editing || !_focusNode.hasFocus)) {
+      _editing = false;
+      _errorText = null;
       _controller.text = _format(widget.value);
     }
   }
 
   @override
   void dispose() {
+    _focusNode
+      ..removeListener(_handleFocusChange)
+      ..dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -1628,39 +1726,53 @@ class _SliderNumberFieldState extends State<_SliderNumberField> {
       );
       return;
     }
-    if (parsed < widget.min || parsed > widget.max) {
-      setState(
-        () => _errorText =
-            'Usa un valor entre ${widget.min} y ${widget.max}${widget.suffix ?? ''}.',
-      );
+    final effectiveMax = _effectiveMax;
+    if (parsed < widget.min || parsed > effectiveMax + 1e-9) {
+      setState(() {
+        final suffix = widget.suffix ?? '';
+        if (effectiveMax < widget.max && parsed <= widget.max) {
+          _errorText =
+              'Máximo disponible: ${_format(effectiveMax)}$suffix '
+              '(el total combinado no puede superar '
+              '${widget.max.toStringAsFixed(0)}$suffix).';
+        } else {
+          _errorText =
+              'Usa un valor entre ${widget.min} y ${_format(effectiveMax)}$suffix.';
+        }
+      });
       return;
     }
     setState(() => _errorText = null);
-    widget.onChanged(parsed);
+    widget.onChanged(parsed.clamp(widget.min, effectiveMax).toDouble());
   }
 
-  void _finishEditing() {
+  void _finishEditing({bool unfocus = true}) {
     _editing = false;
     if (_errorText != null) {
       _controller.text = _format(widget.value);
       setState(() => _errorText = null);
     }
-    FocusScope.of(context).unfocus();
+    if (unfocus && _focusNode.hasFocus) {
+      _focusNode.unfocus();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final effectiveMax = _effectiveMax;
     final sliderValue = (widget.value ?? widget.min)
-        .clamp(widget.min, widget.max)
+        .clamp(widget.min, effectiveMax)
         .toDouble();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
           controller: _controller,
+          focusNode: _focusNode,
           decoration: InputDecoration(
             labelText: widget.label,
             suffixText: widget.suffix,
+            helperText: widget.helperText,
             errorText: _errorText,
           ),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -1679,10 +1791,11 @@ class _SliderNumberFieldState extends State<_SliderNumberField> {
               '${sliderValue.toStringAsFixed(widget.decimals)}${widget.suffix ?? ''}',
           onChangeStart: (_) => widget.onEditing(),
           onChanged: (value) {
+            final clamped = value.clamp(widget.min, effectiveMax).toDouble();
             _editing = false;
-            _controller.text = _format(value);
+            _controller.text = _format(clamped);
             setState(() => _errorText = null);
-            widget.onChanged(value);
+            widget.onChanged(clamped);
           },
         ),
       ],

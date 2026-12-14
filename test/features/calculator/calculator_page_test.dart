@@ -1,0 +1,93 @@
+import 'package:calculadora_pan/features/calculator/presentation/calculator_page.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  Widget buildSubject() => const ProviderScope(
+    child: MaterialApp(home: CalculatorPage()),
+  );
+
+  testWidgets(
+    'caps combined fat percentage at 25% when two or three fats are selected',
+    (tester) async {
+      await tester.pumpWidget(buildSubject());
+
+      // Default butter is 10%. Set butter to 15%.
+      final butterField = find.widgetWithText(TextField, 'Mantequilla');
+      await tester.ensureVisible(butterField);
+      await tester.enterText(butterField, '15');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      expect(
+        find.textContaining('Grasa total: 15%'),
+        findsOneWidget,
+      );
+
+      // Select margarine (2nd fat): max available should be 10%.
+      final margarineChip = find.widgetWithText(FilterChip, 'Margarina');
+      await tester.ensureVisible(margarineChip);
+      await tester.tap(margarineChip);
+      await tester.pump();
+
+      expect(
+        find.textContaining('Máximo disponible: 10% (límite combinado: 25%)'),
+        findsOneWidget,
+      );
+
+      // Trying to type 12% in margarine must be rejected and keep total <= 25%.
+      final margarineField = find.widgetWithText(TextField, 'Margarina');
+      await tester.ensureVisible(margarineField);
+      await tester.enterText(margarineField, '12');
+      await tester.pump();
+
+      expect(
+        find.textContaining('Máximo disponible: 10.0%'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Grasa total: 15%'), findsOneWidget);
+
+      // Typing 7% in margarine succeeds (total 22%).
+      await tester.enterText(margarineField, '7');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      expect(find.textContaining('Grasa total: 22%'), findsOneWidget);
+
+      // Select shortening (3rd fat): max available should be 3%.
+      final shorteningChip = find.widgetWithText(FilterChip, 'Manteca');
+      await tester.ensureVisible(shorteningChip);
+      await tester.tap(shorteningChip);
+      await tester.pump();
+
+      expect(
+        find.textContaining('Máximo disponible: 3% (límite combinado: 25%)'),
+        findsOneWidget,
+      );
+
+      // Dragging shortening slider to the right end must clamp at 3% (total 25%).
+      final shorteningSlider = find.byType(Slider).at(4);
+      await tester.ensureVisible(shorteningSlider);
+      await tester.drag(shorteningSlider, const Offset(400, 0));
+      await tester.pump();
+
+      expect(find.textContaining('Grasa total: 25%'), findsOneWidget);
+    },
+  );
+
+  testWidgets('shows warning when total fat is below 10%', (tester) async {
+    await tester.pumpWidget(buildSubject());
+
+    final butterField = find.widgetWithText(TextField, 'Mantequilla');
+    await tester.ensureVisible(butterField);
+    await tester.enterText(butterField, '6');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+
+    expect(
+      find.text('Falta 4% para alcanzar el mínimo de 10%.'),
+      findsOneWidget,
+    );
+  });
+}
