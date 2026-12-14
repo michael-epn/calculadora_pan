@@ -35,6 +35,10 @@ existentes, las filas conservan su unidad, se convierten a gramos y las harinas
 marcadas componen la base para los porcentajes. Para volúmenes de ingredientes
 sin categoría de densidad conocida se debe aportar su densidad en g/ml.
 
+La selección de miga (ligera, media o densa) es descriptiva y no modifica las
+cantidades. Las conversiones volumétricas siguen usando 125 g/taza para harina,
+240 g/taza para líquidos y 200 g/taza para azúcar.
+
 ## Configuración
 
 1. Instala las dependencias con `flutter pub get`.

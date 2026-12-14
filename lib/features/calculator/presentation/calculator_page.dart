@@ -16,6 +16,17 @@ enum _CalculatorMode { fromScratch, existingRecipe }
 
 enum _YieldMode { byUnit, byWeight }
 
+enum _CrumbDensity {
+  light('Ligera', 'Miga aireada y esponjosa'),
+  medium('Media', 'Equilibrada, ideal para pan diario'),
+  dense('Densa', 'Miga compacta y húmeda');
+
+  const _CrumbDensity(this.label, this.description);
+
+  final String label;
+  final String description;
+}
+
 class _IngredientDraft {
   const _IngredientDraft({
     required this.name,
@@ -99,9 +110,19 @@ class CalculatorPage extends ConsumerStatefulWidget {
 
 class _CalculatorPageState extends ConsumerState<CalculatorPage> {
   static const _engine = CalculatorEngine();
+  static const _flourOptions = [
+    'Harina Blanca (Todo uso)',
+    'Harina de Fuerza',
+    'Harina Integral',
+    'Harina de Centeno',
+    'Harina de Espelta',
+    'Harina de Avena',
+    'Harina de Maíz',
+    'Otro',
+  ];
 
-  final _mainFlourNameController = TextEditingController();
-  final _secondaryFlourNameController = TextEditingController();
+  final _mainCustomFlourController = TextEditingController();
+  final _secondaryCustomFlourController = TextEditingController();
   final _newIngredientNameController = TextEditingController();
   final _newIngredientAmountController = TextEditingController();
   final _newDensityController = TextEditingController();
@@ -115,6 +136,9 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
   final _selectedFats = <FatType>{FatType.butter};
 
   _CalculatorMode _mode = _CalculatorMode.fromScratch;
+  _CrumbDensity _crumbDensity = _CrumbDensity.medium;
+  String _mainFlourSelection = 'Harina Blanca (Todo uso)';
+  String _secondaryFlourSelection = 'Harina de Fuerza';
   FlourBlendRatio? _flourBlendRatio;
   double? _mainFlourGrams = 1000;
   double? _saltPercent = 1.8;
@@ -145,8 +169,8 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
   @override
   void dispose() {
     _cacheUpdateTimer?.cancel();
-    _mainFlourNameController.dispose();
-    _secondaryFlourNameController.dispose();
+    _mainCustomFlourController.dispose();
+    _secondaryCustomFlourController.dispose();
     _newIngredientNameController.dispose();
     _newIngredientAmountController.dispose();
     _newDensityController.dispose();
@@ -187,14 +211,65 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     return rounded.toStringAsFixed(1);
   }
 
+  String _resolvedFlourName(
+    String selection,
+    TextEditingController customNameController,
+  ) {
+    if (selection != 'Otro') return selection;
+    final customName = customNameController.text.trim();
+    return customName.isEmpty ? 'Otra harina' : customName;
+  }
+
+  void _restoreFlourSelection({
+    required String? savedName,
+    required bool isSecondary,
+  }) {
+    final defaultSelection = isSecondary
+        ? 'Harina de Fuerza'
+        : 'Harina Blanca (Todo uso)';
+    final controller = isSecondary
+        ? _secondaryCustomFlourController
+        : _mainCustomFlourController;
+    final savedSelection = savedName?.trim();
+    if (savedSelection == null ||
+        savedSelection.isEmpty ||
+        savedSelection == 'Harina principal' ||
+        savedSelection == 'Harina secundaria') {
+      if (isSecondary) {
+        _secondaryFlourSelection = defaultSelection;
+      } else {
+        _mainFlourSelection = defaultSelection;
+      }
+      controller.clear();
+      return;
+    }
+
+    if (_flourOptions.contains(savedSelection)) {
+      if (isSecondary) {
+        _secondaryFlourSelection = savedSelection;
+      } else {
+        _mainFlourSelection = savedSelection;
+      }
+      controller.clear();
+      return;
+    }
+    if (isSecondary) {
+      _secondaryFlourSelection = 'Otro';
+    } else {
+      _mainFlourSelection = 'Otro';
+    }
+    controller.text = savedSelection;
+  }
+
   BreadCreationInput _creationInput() => BreadCreationInput(
     mainFlourGrams: _mainFlourGrams ?? 0,
-    mainFlourName: _mainFlourNameController.text.trim().isEmpty
-        ? 'Harina principal'
-        : _mainFlourNameController.text.trim(),
-    secondaryFlourName: _secondaryFlourNameController.text.trim().isEmpty
-        ? 'Harina secundaria'
-        : _secondaryFlourNameController.text.trim(),
+    mainFlourName: _flourBlendRatio == null
+        ? 'Harina Blanca (Todo uso)'
+        : _resolvedFlourName(_mainFlourSelection, _mainCustomFlourController),
+    secondaryFlourName: _resolvedFlourName(
+      _secondaryFlourSelection,
+      _secondaryCustomFlourController,
+    ),
     flourBlendRatio: _flourBlendRatio,
     saltPercent: _saltPercent ?? 0,
     sugarPercent: _sugarPercent ?? 0,
@@ -390,41 +465,49 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     return ingredients;
   }
 
-  Map<String, Object?> _creationInputSnapshot(Map<String, Object?> yieldData) =>
-      {
-        'mode': RecipeMode.fromScratch.name,
-        'creation': {
-          'mainFlourGrams': _mainFlourGrams,
-          'mainFlourName': _mainFlourNameController.text.trim(),
-          'secondaryFlourName': _secondaryFlourNameController.text.trim(),
-          'flourBlendRatio': _flourBlendRatio?.name,
-          'saltPercent': _saltPercent,
-          'sugarPercent': _sugarPercent,
-          'selectedFats': _selectedFats.map((fat) => fat.name).toList(),
-          'butterPercent': _fatPercents[FatType.butter],
-          'margarinePercent': _fatPercents[FatType.margarine],
-          'shorteningPercent': _fatPercents[FatType.shortening],
-          'eggsEnabled': _eggsEnabled,
-          'eggsPercent': _eggsPercent,
-          'milkEnabled': _milkEnabled,
-          'milkPercent': _milkPercent,
-          'doughYeastPercent': _doughYeastPercent,
-          'preFermentEnabled': _preFermentEnabled,
-          'preFerment': _preFermentEnabled
-              ? {
-                  'type': _preFermentType.name,
-                  'flourGrams': _preFermentFlourGrams,
-                  'hydrationPercent': _preFermentHydrationPercent,
-                  'yeastPercent': _preFermentYeastPercent,
-                }
-              : null,
-        },
-        'yield': yieldData,
-      };
+  Map<String, Object?> _creationInputSnapshot(
+    Map<String, Object?> yieldData,
+  ) => {
+    'mode': RecipeMode.fromScratch.name,
+    'crumbDensity': _crumbDensity.name,
+    'creation': {
+      'mainFlourGrams': _mainFlourGrams,
+      'mainFlourName': _flourBlendRatio == null
+          ? 'Harina Blanca (Todo uso)'
+          : _resolvedFlourName(_mainFlourSelection, _mainCustomFlourController),
+      'secondaryFlourName': _resolvedFlourName(
+        _secondaryFlourSelection,
+        _secondaryCustomFlourController,
+      ),
+      'flourBlendRatio': _flourBlendRatio?.name,
+      'saltPercent': _saltPercent,
+      'sugarPercent': _sugarPercent,
+      'selectedFats': _selectedFats.map((fat) => fat.name).toList(),
+      'butterPercent': _fatPercents[FatType.butter],
+      'margarinePercent': _fatPercents[FatType.margarine],
+      'shorteningPercent': _fatPercents[FatType.shortening],
+      'eggsEnabled': _eggsEnabled,
+      'eggsPercent': _eggsPercent,
+      'milkEnabled': _milkEnabled,
+      'milkPercent': _milkPercent,
+      'doughYeastPercent': _doughYeastPercent,
+      'preFermentEnabled': _preFermentEnabled,
+      'preFerment': _preFermentEnabled
+          ? {
+              'type': _preFermentType.name,
+              'flourGrams': _preFermentFlourGrams,
+              'hydrationPercent': _preFermentHydrationPercent,
+              'yeastPercent': _preFermentYeastPercent,
+            }
+          : null,
+    },
+    'yield': yieldData,
+  };
 
   Map<String, Object?> _existingInputSnapshot(Map<String, Object?> yieldData) =>
       {
         'mode': RecipeMode.existingRecipe.name,
+        'crumbDensity': _crumbDensity.name,
         'existing': {
           'outputUnit': _outputUnit.name,
           'ingredients': _existingIngredients
@@ -599,17 +682,32 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
           (yieldMode == _YieldMode.byUnit ? 8 : 500);
       final creationData = snapshot['creation'];
       final existingData = snapshot['existing'];
+      var restoredCrumbDensity = _CrumbDensity.medium;
+      final savedCrumbDensity = snapshot['crumbDensity'];
+      if (savedCrumbDensity is String) {
+        for (final density in _CrumbDensity.values) {
+          if (density.name == savedCrumbDensity) {
+            restoredCrumbDensity = density;
+            break;
+          }
+        }
+      }
       var isLegacySnapshot = false;
 
       if (creationData is Map) {
         final data = Map<String, Object?>.from(creationData);
         setState(() {
           _mode = _CalculatorMode.fromScratch;
+          _crumbDensity = restoredCrumbDensity;
           _mainFlourGrams = (data['mainFlourGrams'] as num?)?.toDouble();
-          _mainFlourNameController.text =
-              data['mainFlourName'] as String? ?? '';
-          _secondaryFlourNameController.text =
-              data['secondaryFlourName'] as String? ?? '';
+          _restoreFlourSelection(
+            savedName: data['mainFlourName'] as String?,
+            isSecondary: false,
+          );
+          _restoreFlourSelection(
+            savedName: data['secondaryFlourName'] as String?,
+            isSecondary: true,
+          );
           _flourBlendRatio = data['flourBlendRatio'] == null
               ? null
               : FlourBlendRatio.values.byName(
@@ -657,6 +755,7 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         final entries = data['ingredients'] as List<Object?>? ?? const [];
         setState(() {
           _mode = _CalculatorMode.existingRecipe;
+          _crumbDensity = restoredCrumbDensity;
           _existingIngredients
             ..clear()
             ..addAll(
@@ -695,6 +794,7 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         }
         setState(() {
           _mode = _CalculatorMode.existingRecipe;
+          _crumbDensity = restoredCrumbDensity;
           _existingIngredients
             ..clear()
             ..addAll(
@@ -760,14 +860,17 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
   }
 
   void _resetDraft() {
-    _mainFlourNameController.clear();
-    _secondaryFlourNameController.clear();
+    _mainCustomFlourController.clear();
+    _secondaryCustomFlourController.clear();
     _newIngredientNameController.clear();
     _newIngredientAmountController.clear();
     _newDensityController.clear();
     _yieldController.clear();
     setState(() {
       _mode = _CalculatorMode.fromScratch;
+      _crumbDensity = _CrumbDensity.medium;
+      _mainFlourSelection = 'Harina Blanca (Todo uso)';
+      _secondaryFlourSelection = 'Harina de Fuerza';
       _flourBlendRatio = null;
       _mainFlourGrams = null;
       _saltPercent = null;
@@ -895,6 +998,8 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
               ),
             ),
             const SizedBox(height: 20),
+            _buildCrumbDensitySelector(),
+            const SizedBox(height: 20),
             if (_calculationError case final error?)
               _DomainErrorBanner(error: error),
             SizedBox(
@@ -931,6 +1036,27 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     ),
   );
 
+  Widget _buildCrumbDensitySelector() {
+    final textTheme = Theme.of(context).textTheme;
+    return _SectionCard(
+      title: 'Categoría de densidad',
+      subtitle: 'Elige cómo prefieres la miga; esto no cambia los pesos.',
+      children: [
+        SegmentedButton<_CrumbDensity>(
+          segments: [
+            for (final density in _CrumbDensity.values)
+              ButtonSegment(value: density, label: Text(density.label)),
+          ],
+          selected: {_crumbDensity},
+          onSelectionChanged: (selection) =>
+              _editDraft(() => _crumbDensity = selection.first),
+        ),
+        const SizedBox(height: 8),
+        Text(_crumbDensity.description, style: textTheme.bodySmall),
+      ],
+    );
+  }
+
   Widget _buildCreationForm() {
     BreadCreationResult? preview;
     CalculatorDomainException? previewError;
@@ -951,7 +1077,9 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
           subtitle: 'Define la base del 100% en gramos',
           children: [
             _SliderNumberField(
-              label: 'Harina principal',
+              label: _flourBlendRatio == null
+                  ? 'Peso de la harina'
+                  : 'Peso de la harina 1',
               value: _mainFlourGrams,
               min: 0.1,
               max: 10000,
@@ -960,14 +1088,6 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
               suffix: 'g',
               onEditing: () => _editDraft(() {}),
               onChanged: (value) => _editDraft(() => _mainFlourGrams = value),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _mainFlourNameController,
-              decoration: const InputDecoration(
-                labelText: 'Nombre de harina principal',
-              ),
-              onChanged: (_) => _editDraft(() {}),
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
@@ -994,15 +1114,13 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                     : FlourBlendRatio.values.byName(value);
               }),
             ),
-            if (_flourBlendRatio != null) ...[
+            if (_flourBlendRatio == null)
+              _readOnlyFlourCard()
+            else ...[
               const SizedBox(height: 16),
-              TextField(
-                controller: _secondaryFlourNameController,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre de harina secundaria',
-                ),
-                onChanged: (_) => _editDraft(() {}),
-              ),
+              _buildFlourSelector(isSecondary: false),
+              const SizedBox(height: 12),
+              _buildFlourSelector(isSecondary: true),
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -1381,6 +1499,76 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     );
   }
 
+  Widget _readOnlyFlourCard() {
+    final colors = AppTheme.colorsOf(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.softWash,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.border),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.grain, size: 20),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Harina Blanca (Todo uso)',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          Text('100%'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFlourSelector({required bool isSecondary}) {
+    final selection = isSecondary
+        ? _secondaryFlourSelection
+        : _mainFlourSelection;
+    final controller = isSecondary
+        ? _secondaryCustomFlourController
+        : _mainCustomFlourController;
+    final label = isSecondary ? 'Harina 2' : 'Harina 1';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<String>(
+          key: ValueKey('$label-$selection'),
+          initialValue: selection,
+          decoration: InputDecoration(labelText: label),
+          items: [
+            for (final option in _flourOptions)
+              DropdownMenuItem(value: option, child: Text(option)),
+          ],
+          onChanged: (value) {
+            if (value == null) return;
+            _editDraft(() {
+              if (isSecondary) {
+                _secondaryFlourSelection = value;
+              } else {
+                _mainFlourSelection = value;
+              }
+            });
+          },
+        ),
+        if (selection == 'Otro') ...[
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: controller,
+            decoration: InputDecoration(
+              labelText: 'Nombre personalizado de $label',
+            ),
+            onChanged: (_) => _editDraft(() {}),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildExistingRecipeForm() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1547,33 +1735,37 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
           },
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<VolumeIngredientCategory>(
-          initialValue: _newCategory,
-          decoration: const InputDecoration(labelText: 'Categoría de densidad'),
-          items: const [
-            DropdownMenuItem(
-              value: VolumeIngredientCategory.flour,
-              child: Text('Harina (125 g/taza)'),
+        if (_isVolumeUnit(_newUnit)) ...[
+          DropdownButtonFormField<VolumeIngredientCategory>(
+            initialValue: _newCategory,
+            decoration: const InputDecoration(
+              labelText: 'Tipo de ingrediente para convertir volumen',
             ),
-            DropdownMenuItem(
-              value: VolumeIngredientCategory.liquid,
-              child: Text('Líquido (240 g/taza)'),
-            ),
-            DropdownMenuItem(
-              value: VolumeIngredientCategory.sugar,
-              child: Text('Azúcar (200 g/taza)'),
-            ),
-            DropdownMenuItem(
-              value: VolumeIngredientCategory.other,
-              child: Text('Otro (densidad personalizada)'),
-            ),
-          ],
-          onChanged: (category) {
-            if (category != null) {
-              _editDraft(() => _newCategory = category);
-            }
-          },
-        ),
+            items: const [
+              DropdownMenuItem(
+                value: VolumeIngredientCategory.flour,
+                child: Text('Harina (125 g/taza)'),
+              ),
+              DropdownMenuItem(
+                value: VolumeIngredientCategory.liquid,
+                child: Text('Líquido (240 g/taza)'),
+              ),
+              DropdownMenuItem(
+                value: VolumeIngredientCategory.sugar,
+                child: Text('Azúcar (200 g/taza)'),
+              ),
+              DropdownMenuItem(
+                value: VolumeIngredientCategory.other,
+                child: Text('Otro (densidad personalizada)'),
+              ),
+            ],
+            onChanged: (category) {
+              if (category != null) {
+                _editDraft(() => _newCategory = category);
+              }
+            },
+          ),
+        ],
         if (needsCustomDensity) ...[
           const SizedBox(height: 12),
           TextField(
