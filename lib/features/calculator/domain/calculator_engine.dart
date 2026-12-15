@@ -290,11 +290,10 @@ class CalculatorEngine {
 
   bool detectsBaseFlourName(String name) => _isLikelyBaseFlour(name);
 
-  BreadCreationResult calculateBreadCreation(BreadCreationInput input) {
-    _requirePositiveFinite(input.mainFlourGrams, 'La harina principal');
+BreadCreationResult calculateBreadCreation(BreadCreationInput input) {
+    _requirePositiveFinite(input.mainFlourGrams, 'El total de harina');
     _requireRange(input.saltPercent, 1.5, 2, 'La sal');
     _requireRange(input.sugarPercent, 8, 15, 'El azúcar');
-
     final rawFatPercent =
         input.butterPercent + input.margarinePercent + input.shorteningPercent;
     for (final entry in {
@@ -313,17 +312,16 @@ class CalculatorEngine {
       );
     }
     final fatPercent = rawFatPercent.clamp(10.0, 25.0).toDouble();
-
     final eggsPercent = input.eggsEnabled
         ? _requireOptionalRange(input.eggsPercent, 10, 20, 'Los huevos')
         : 0.0;
     final milkPercent = input.milkEnabled
         ? _requireOptionalRange(input.milkPercent, 10, 20, 'La leche')
         : 0.0;
-
+    final totalFlourGrams = input.mainFlourGrams;
     final preFerment = input.preFerment == null
         ? null
-        : _calculatePreFerment(input.preFerment!, input.mainFlourGrams);
+        : _calculatePreFerment(input.preFerment!, totalFlourGrams);
     final doughYeastPercent = preFerment == null
         ? _requireRange(
             input.doughYeastPercent,
@@ -353,23 +351,25 @@ class CalculatorEngine {
       );
     }
 
-    final mainFlourGrams = input.mainFlourGrams;
+    final mainFlourGrams = input.flourBlendRatio == null
+        ? totalFlourGrams
+        : totalFlourGrams * input.flourBlendRatio!.primaryShare;
     final secondaryFlourGrams = input.flourBlendRatio == null
         ? 0.0
-        : mainFlourGrams *
-              input.flourBlendRatio!.secondaryShare /
-              input.flourBlendRatio!.primaryShare;
-    final saltGrams = _grams(mainFlourGrams, input.saltPercent);
-    final sugarGrams = _grams(mainFlourGrams, input.sugarPercent);
+        : totalFlourGrams * input.flourBlendRatio!.secondaryShare;
+
+    final saltGrams = _grams(totalFlourGrams, input.saltPercent);
+    final sugarGrams = _grams(totalFlourGrams, input.sugarPercent);
     final fatGrams = Map<FatType, double>.unmodifiable({
-      FatType.butter: _grams(mainFlourGrams, input.butterPercent),
-      FatType.margarine: _grams(mainFlourGrams, input.margarinePercent),
-      FatType.shortening: _grams(mainFlourGrams, input.shorteningPercent),
+      FatType.butter: _grams(totalFlourGrams, input.butterPercent),
+      FatType.margarine: _grams(totalFlourGrams, input.margarinePercent),
+      FatType.shortening: _grams(totalFlourGrams, input.shorteningPercent),
     });
-    final eggsGrams = _grams(mainFlourGrams, eggsPercent);
-    final milkGrams = _grams(mainFlourGrams, milkPercent);
-    final doughYeastGrams = _grams(mainFlourGrams, doughYeastPercent);
-    final mainWaterGrams = _grams(mainFlourGrams, mainWaterPercent);
+    final eggsGrams = _grams(totalFlourGrams, eggsPercent);
+    final milkGrams = _grams(totalFlourGrams, milkPercent);
+    final doughYeastGrams = _grams(totalFlourGrams, doughYeastPercent);
+    final mainWaterGrams = _grams(totalFlourGrams, mainWaterPercent);
+
     final totalFatGrams = fatGrams.values.fold<double>(
       0,
       (total, grams) => total + grams,
