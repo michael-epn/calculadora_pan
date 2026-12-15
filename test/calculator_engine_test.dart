@@ -72,7 +72,7 @@ void main() {
       expect(result.totalDoughGrams, closeTo(1891.6666667, 1e-6));
     });
 
-    test('splits the secondary flour using either selected blend ratio', () {
+    test('splits total flour by the selected blend ratio', () {
       final ratio70 = engine.calculateBreadCreation(
         creationInput(flourBlendRatio: FlourBlendRatio.primary70Secondary30),
       );
@@ -80,18 +80,21 @@ void main() {
         creationInput(flourBlendRatio: FlourBlendRatio.primary60Secondary40),
       );
 
-      expect(ratio70.secondaryFlourGrams, closeTo(1000 * 3 / 7, 1e-9));
-      expect(
-        ratio70.secondaryFlourGrams /
-            (ratio70.mainFlourGrams + ratio70.secondaryFlourGrams),
-        closeTo(0.3, 1e-12),
-      );
-      expect(ratio60.secondaryFlourGrams, closeTo(1000 * 2 / 3, 1e-9));
-      expect(
-        ratio60.secondaryFlourGrams /
-            (ratio60.mainFlourGrams + ratio60.secondaryFlourGrams),
-        closeTo(0.4, 1e-12),
-      );
+      expect(ratio70.mainFlourGrams, 700);
+      expect(ratio70.secondaryFlourGrams, 300);
+      expect(ratio70.saltGrams, 15);
+      expect(ratio70.sugarGrams, 80);
+      expect(ratio70.fatGrams[FatType.butter], 100);
+      expect(ratio70.doughYeastGrams, 30);
+      expect(ratio70.mainWaterGrams, closeTo(666.6666667, 1e-6));
+
+      expect(ratio60.mainFlourGrams, 600);
+      expect(ratio60.secondaryFlourGrams, 400);
+      expect(ratio60.saltGrams, 15);
+      expect(ratio60.sugarGrams, 80);
+      expect(ratio60.fatGrams[FatType.butter], 100);
+      expect(ratio60.doughYeastGrams, 30);
+      expect(ratio60.mainWaterGrams, closeTo(666.6666667, 1e-6));
     });
 
     test('accepts inclusive salt and sugar limits', () {

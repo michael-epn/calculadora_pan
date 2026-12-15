@@ -1079,7 +1079,7 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
             _SliderNumberField(
               label: _flourBlendRatio == null
                   ? 'Peso de la harina'
-                  : 'Peso de la harina 1',
+                  : 'Total de harina (g)',
               value: _mainFlourGrams,
               min: 0.1,
               max: 10000,
@@ -1132,16 +1132,20 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: colors.border),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Column(
                   children: [
-                    Text(
-                      'Harina secundaria calculada',
-                      style: textTheme.bodySmall,
+                    _FlourBlendRow(
+                      label:
+                          'Harina principal '
+                          '(${(_flourBlendRatio!.primaryShare * 100).toStringAsFixed(0)}%)',
+                      grams: preview?.mainFlourGrams,
                     ),
-                    Text(
-                      '${preview?.secondaryFlourGrams.toStringAsFixed(1) ?? '—'} g',
-                      style: AppTheme.tabularNumber(textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    _FlourBlendRow(
+                      label:
+                          'Harina secundaria '
+                          '(${(_flourBlendRatio!.secondaryShare * 100).toStringAsFixed(0)}%)',
+                      grams: preview?.secondaryFlourGrams,
                     ),
                   ],
                 ),
@@ -1152,7 +1156,7 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         const SizedBox(height: 20),
         _SectionCard(
           title: 'Ingredientes panaderos',
-          subtitle: 'Porcentajes respecto a la harina principal',
+          subtitle: 'Porcentajes respecto al total de harina',
           children: [
             _SliderNumberField(
               label: 'Sal',
@@ -2001,6 +2005,25 @@ class _SectionCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _FlourBlendRow extends StatelessWidget {
+  const _FlourBlendRow({required this.label, required this.grams});
+
+  final String label;
+  final double? grams;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.bodySmall),
+      Text(
+        '${grams?.toStringAsFixed(1) ?? '—'} g',
+        style: AppTheme.tabularNumber(Theme.of(context).textTheme.titleSmall),
+      ),
+    ],
+  );
 }
 
 class _SliderNumberField extends StatefulWidget {

@@ -123,10 +123,9 @@ class BreadCreationInput {
     this.preFerment,
   });
 
-  /// Grams of the primary flour, which is the 100% baker's-percentage base.
+  /// Total grams of flour, which is the 100% baker's-percentage base.
   ///
-  /// If a blend ratio is selected, this weight is the primary share of the
-  /// blend; the secondary flour weight is calculated from that ratio.
+  /// If a blend ratio is selected, this total is split between both flours.
   final double mainFlourGrams;
   final String mainFlourName;
   final String secondaryFlourName;

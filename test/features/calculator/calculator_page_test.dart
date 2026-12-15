@@ -8,6 +8,35 @@ void main() {
     child: MaterialApp(home: CalculatorPage()),
   );
 
+  testWidgets('shows total flour input and the selected blend percentages', (
+    tester,
+  ) async {
+    await tester.pumpWidget(buildSubject());
+
+    final blendDropdown = find.byType(DropdownButtonFormField<String>).first;
+    await tester.ensureVisible(blendDropdown);
+    await tester.tap(blendDropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dos harinas (70/30)').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Total de harina (g)'), findsOneWidget);
+    expect(find.text('Harina principal (70%)'), findsOneWidget);
+    expect(find.text('Harina secundaria (30%)'), findsOneWidget);
+    expect(find.text('700.0 g'), findsOneWidget);
+    expect(find.text('300.0 g'), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dos harinas (60/40)').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Harina principal (60%)'), findsOneWidget);
+    expect(find.text('Harina secundaria (40%)'), findsOneWidget);
+    expect(find.text('600.0 g'), findsOneWidget);
+    expect(find.text('400.0 g'), findsOneWidget);
+  });
+
   testWidgets(
     'caps combined fat percentage at 25% when two or three fats are selected',
     (tester) async {
