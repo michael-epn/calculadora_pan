@@ -41,6 +41,7 @@ ExistingRecipeIngredientInput ingredient(
   MeasurementUnit unit, {
   VolumeIngredientCategory category = VolumeIngredientCategory.other,
   double? density,
+  double? unitWeightGrams,
   bool? base,
 }) {
   return ExistingRecipeIngredientInput(
@@ -49,6 +50,7 @@ ExistingRecipeIngredientInput ingredient(
     unit: unit,
     category: category,
     customDensityGramsPerMilliliter: density,
+    unitWeightGrams: unitWeightGrams,
     baseFlourOverride: base,
   );
 }
@@ -390,6 +392,52 @@ void main() {
   });
 
   group('existing recipe conversion and baker percentages', () {
+    test('converts unit measurements using a validated average unit weight', () {
+      final result = engine.calculateExistingRecipe(
+        ingredients: [
+          ingredient(
+            'Huevo',
+            2,
+            MeasurementUnit.unit,
+            unitWeightGrams: 50,
+          ),
+          ingredient('Harina', 100, MeasurementUnit.gram),
+        ],
+        outputUnit: OutputMassUnit.gram,
+      );
+
+      expect(result.ingredients.first.weightGrams, 100);
+      expect(
+        engine.ingredientWeightGrams(
+          ingredient(
+            'Yema',
+            1,
+            MeasurementUnit.unit,
+            unitWeightGrams: 18,
+          ),
+        ),
+        18,
+      );
+
+      for (final weight in [null, 0.0, -1.0, double.nan, double.infinity]) {
+        expect(
+          () => engine.calculateExistingRecipe(
+            ingredients: [
+              ingredient(
+                'Huevo',
+                1,
+                MeasurementUnit.unit,
+                unitWeightGrams: weight,
+              ),
+              ingredient('Harina', 100, MeasurementUnit.gram),
+            ],
+            outputUnit: OutputMassUnit.gram,
+          ),
+          throwsA(isA<CalculatorDomainException>()),
+        );
+      }
+    });
+
     test(
       'converts exact SI and US mass units and preserves original units',
       () {
@@ -472,6 +520,43 @@ void main() {
       expect(result.ingredients[4].weightGrams, closeTo(13.5, 1e-12));
       expect(result.ingredients[5].weightGrams, 1000);
       expect(result.ingredients[6].weightGrams, 1);
+    });
+
+    test('converts fat, salt, and yeast using their category densities', () {
+      final result = engine.calculateExistingRecipe(
+        ingredients: [
+          ingredient(
+            'Harina',
+            240,
+            MeasurementUnit.milliliter,
+            category: VolumeIngredientCategory.flour,
+          ),
+          ingredient(
+            'Mantequilla',
+            240,
+            MeasurementUnit.milliliter,
+            category: VolumeIngredientCategory.fat,
+          ),
+          ingredient(
+            'Sal',
+            10,
+            MeasurementUnit.milliliter,
+            category: VolumeIngredientCategory.salt,
+          ),
+          ingredient(
+            'Levadura',
+            10,
+            MeasurementUnit.milliliter,
+            category: VolumeIngredientCategory.yeast,
+          ),
+        ],
+        outputUnit: OutputMassUnit.gram,
+      );
+
+      expect(result.ingredients[0].weightGrams, closeTo(125, 1e-12));
+      expect(result.ingredients[1].weightGrams, closeTo(227, 1e-12));
+      expect(result.ingredients[2].weightGrams, closeTo(12, 1e-12));
+      expect(result.ingredients[3].weightGrams, closeTo(6.5, 1e-12));
     });
 
     test('requires a valid density for an unclassified volume ingredient', () {
@@ -585,6 +670,84 @@ void main() {
       expect(result.ingredients[2].isBaseFlour, isFalse);
     });
 
+    test('scales all ingredient weights while preserving baker percentages', () {
+      final result = engine.calculateExistingRecipe(
+        ingredients: [
+          ingredient('Harina blanca', 600, MeasurementUnit.gram),
+          ingredient('Harina de centeno', 400, MeasurementUnit.gram),
+          ingredient(
+            'Agua',
+            700,
+            MeasurementUnit.gram,
+            category: VolumeIngredientCategory.liquid,
+          ),
+          ingredient('Sal', 20, MeasurementUnit.gram),
+        ],
+        outputUnit: OutputMassUnit.gram,
+      );
+
+      final half = result.scaled(multiplier: 0.5);
+      expect(half.baseFlourGrams, 500);
+      expect(half.totalMassGrams, 860);
+      expect(half.ingredients.map((row) => row.weightGrams), [300, 200, 350, 10]);
+      expect(
+        half.ingredients.map((row) => row.bakerPercent),
+        result.ingredients.map((row) => row.bakerPercent),
+      );
+
+      final target = result.scaled(targetBaseFlourGrams: 2000);
+      expect(target.baseFlourGrams, 2000);
+      expect(target.totalMassGrams, 3440);
+      expect(target.ingredients[2].weightGrams, 1400);
+    });
+
+    test('diagnoses hydration bands and estimates baked weight in output units', () {
+      ExistingRecipeResult resultForWater(double water) =>
+          engine.calculateExistingRecipe(
+            ingredients: [
+              ingredient('Harina', 1000, MeasurementUnit.gram),
+              ingredient(
+                'Agua',
+                water,
+                MeasurementUnit.gram,
+                category: VolumeIngredientCategory.liquid,
+              ),
+            ],
+            outputUnit: OutputMassUnit.kilogram,
+          );
+
+      expect(
+        resultForWater(570).hydrationClassification,
+        HydrationClassification.firm,
+      );
+      expect(
+        resultForWater(580).hydrationClassification,
+        HydrationClassification.dailyBread,
+      );
+      expect(
+        resultForWater(680).hydrationClassification,
+        HydrationClassification.dailyBread,
+      );
+      expect(
+        resultForWater(700).hydrationClassification,
+        HydrationClassification.openCrumb,
+      );
+      expect(
+        resultForWater(780).hydrationClassification,
+        HydrationClassification.openCrumb,
+      );
+      expect(
+        resultForWater(781).hydrationClassification,
+        HydrationClassification.highHydration,
+      );
+
+      final baked = resultForWater(500);
+      expect(baked.hydrationPercent, 50);
+      expect(baked.totalLiquidGrams, 500);
+      expect(baked.bakedMassGrams, 1290);
+      expect(baked.bakedMassInOutputUnit, 1.29);
+    });
+
     test('falls back to the heaviest ingredient and returns an informative warning', () {
       final result = engine.calculateExistingRecipe(
         ingredients: [
@@ -600,6 +763,10 @@ void main() {
       expect(result.ingredients[0].bakerPercent, closeTo(20 / 3, 1e-12));
       expect(result.fallbackWarning, contains('Mezcla sin clasificar'));
       expect(result.fallbackWarning, contains('300.0 g'));
+      expect(
+        result.scaled(multiplier: 0.5).fallbackWarning,
+        contains('(150.0 g)'),
+      );
     });
 
     test(

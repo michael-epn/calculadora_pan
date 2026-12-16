@@ -84,6 +84,11 @@ class FirebaseAuthService {
   Future<void> deleteAccount() async {
     final user = _auth.currentUser;
     if (user == null) throw StateError('No hay una sesión activa.');
+    if (user.providerData.any(
+      (provider) => provider.providerId == 'google.com',
+    )) {
+      await reauthenticateWithGoogle();
+    }
     final token = await user.getIdToken(true);
     if (token == null || token.isEmpty) {
       throw StateError('No se pudo renovar la sesión para eliminar la cuenta.');

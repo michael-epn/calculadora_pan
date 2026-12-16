@@ -381,14 +381,18 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   Future<void> _deleteAccount() async {
     final user = ref.read(firebaseAuthProvider).currentUser;
     if (user == null) return;
+    final isGoogleAccount = user.providerData.any(
+      (provider) => provider.providerId == 'google.com',
+    );
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Eliminar cuenta definitivamente'),
-        content: const Text(
+        content: Text(
           'Esta acción es permanente e irreversible. Se eliminarán tu cuenta, '
           'tus recetas y colecciones en la nube, las imágenes y todos los datos '
-          'locales de esta aplicación. No podrás recuperar esta información.',
+          'locales de esta aplicación. No podrás recuperar esta información.'
+          '${isGoogleAccount ? ' Confirma tu identidad con Google para continuar.' : ''}',
         ),
         actions: [
           TextButton(
@@ -410,14 +414,16 @@ class _AccountPageState extends ConsumerState<AccountPage> {
 
     final authService = ref.read(firebaseAuthServiceProvider);
     String? password;
-    if (authService.supportsPasswordReauthentication) {
-      password = await _requestCurrentPassword();
-      if (password == null || !mounted) return;
-    } else if (!authService.supportsGoogleReauthentication) {
-      _showMessage(
-        'Esta cuenta no tiene un método de reautenticación compatible.',
-      );
-      return;
+    if (!isGoogleAccount) {
+      if (authService.supportsPasswordReauthentication) {
+        password = await _requestCurrentPassword();
+        if (password == null || !mounted) return;
+      } else {
+        _showMessage(
+          'Esta cuenta no tiene un método de reautenticación compatible.',
+        );
+        return;
+      }
     }
 
     setState(() => _saving = true);
@@ -426,8 +432,6 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     try {
       if (password != null) {
         await authService.reauthenticateWithPassword(password);
-      } else {
-        await authService.reauthenticateWithGoogle();
       }
       await sync.pause();
       syncPaused = true;

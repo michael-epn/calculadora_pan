@@ -16,17 +16,6 @@ enum _CalculatorMode { fromScratch, existingRecipe }
 
 enum _YieldMode { byUnit, byWeight }
 
-enum _CrumbDensity {
-  light('Ligera', 'Miga aireada y esponjosa'),
-  medium('Media', 'Equilibrada, ideal para pan diario'),
-  dense('Densa', 'Miga compacta y húmeda');
-
-  const _CrumbDensity(this.label, this.description);
-
-  final String label;
-  final String description;
-}
-
 class _IngredientDraft {
   const _IngredientDraft({
     required this.name,
@@ -34,6 +23,7 @@ class _IngredientDraft {
     required this.unit,
     required this.category,
     this.density,
+    this.unitWeightGrams,
     this.baseOverride,
   });
 
@@ -42,6 +32,7 @@ class _IngredientDraft {
   final MeasurementUnit unit;
   final VolumeIngredientCategory category;
   final double? density;
+  final double? unitWeightGrams;
   final bool? baseOverride;
 
   _IngredientDraft withBaseOverride(bool value) => _IngredientDraft(
@@ -50,6 +41,7 @@ class _IngredientDraft {
     unit: unit,
     category: category,
     density: density,
+    unitWeightGrams: unitWeightGrams,
     baseOverride: value,
   );
 }
@@ -67,6 +59,7 @@ class _ActiveCalculation {
     required this.yieldMode,
     required this.yieldValue,
     this.existingIngredientResults,
+    this.existingRecipeSummary,
   });
 
   final CalculationCacheItem cacheItem;
@@ -80,6 +73,7 @@ class _ActiveCalculation {
   final _YieldMode yieldMode;
   final double yieldValue;
   final List<ExistingRecipeIngredientResult>? existingIngredientResults;
+  final ExistingRecipeResult? existingRecipeSummary;
 
   _ActiveCalculation copyWith({
     CalculationCacheItem? cacheItem,
@@ -98,6 +92,7 @@ class _ActiveCalculation {
     yieldMode: yieldMode ?? this.yieldMode,
     yieldValue: yieldValue ?? this.yieldValue,
     existingIngredientResults: existingIngredientResults,
+    existingRecipeSummary: existingRecipeSummary,
   );
 }
 
@@ -126,6 +121,8 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
   final _newIngredientNameController = TextEditingController();
   final _newIngredientAmountController = TextEditingController();
   final _newDensityController = TextEditingController();
+  final _newUnitWeightController = TextEditingController();
+  final _targetFlourController = TextEditingController();
   final _yieldController = TextEditingController(text: '8');
   final _existingIngredients = <_IngredientDraft>[];
   final _fatPercents = <FatType, double>{
@@ -136,7 +133,6 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
   final _selectedFats = <FatType>{FatType.butter};
 
   _CalculatorMode _mode = _CalculatorMode.fromScratch;
-  _CrumbDensity _crumbDensity = _CrumbDensity.medium;
   String _mainFlourSelection = 'Harina Blanca (Todo uso)';
   String _secondaryFlourSelection = 'Harina de Fuerza';
   FlourBlendRatio? _flourBlendRatio;
@@ -160,6 +156,9 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
   _YieldMode _yieldMode = _YieldMode.byUnit;
   double _yieldValue = 8;
   double? _newIngredientDensity;
+  double? _newUnitWeightGrams;
+  double? _targetBaseFlourGrams;
+  double _recipeScaleMultiplier = 1;
   _ActiveCalculation? _activeCalculation;
   CalculatorDomainException? _calculationError;
   String? _yieldError;
@@ -174,6 +173,8 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     _newIngredientNameController.dispose();
     _newIngredientAmountController.dispose();
     _newDensityController.dispose();
+    _newUnitWeightController.dispose();
+    _targetFlourController.dispose();
     _yieldController.dispose();
     super.dispose();
   }
@@ -311,6 +312,7 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
       late final List<RecipeIngredient> recipeIngredients;
       PrefermentData? prefermentData;
       List<ExistingRecipeIngredientResult>? existingResults;
+      ExistingRecipeResult? existingSummary;
       late final Map<String, Object?> inputs;
       late final Map<String, Object?> results;
 
@@ -350,7 +352,7 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
           yieldData,
         );
       } else {
-        final calculation = _engine.calculateExistingRecipe(
+        final unscaledCalculation = _engine.calculateExistingRecipe(
           ingredients: [
             for (final item in _existingIngredients)
               ExistingRecipeIngredientInput(
@@ -359,16 +361,24 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                 unit: item.unit,
                 category: item.category,
                 customDensityGramsPerMilliliter: item.density,
+                unitWeightGrams: item.unitWeightGrams,
                 baseFlourOverride: item.baseOverride,
               ),
           ],
           outputUnit: _outputUnit,
+        );
+        final calculation = unscaledCalculation.scaled(
+          multiplier: _targetBaseFlourGrams == null
+              ? _recipeScaleMultiplier
+              : null,
+          targetBaseFlourGrams: _targetBaseFlourGrams,
         );
         recipeMode = RecipeMode.existingRecipe;
         totalMassGrams = calculation.totalMassGrams;
         displayTotalMass = calculation.totalMassInOutputUnit;
         displayUnit = _outputUnit.symbol;
         existingResults = calculation.ingredients;
+        existingSummary = calculation;
         recipeIngredients = [
           for (final item in calculation.ingredients)
             RecipeIngredient(
@@ -414,6 +424,7 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
           yieldMode: _yieldMode,
           yieldValue: _yieldValue,
           existingIngredientResults: existingResults,
+          existingRecipeSummary: existingSummary,
         );
       });
     } on CalculatorDomainException catch (error) {
@@ -469,7 +480,6 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     Map<String, Object?> yieldData,
   ) => {
     'mode': RecipeMode.fromScratch.name,
-    'crumbDensity': _crumbDensity.name,
     'creation': {
       'mainFlourGrams': _mainFlourGrams,
       'mainFlourName': _flourBlendRatio == null
@@ -507,7 +517,6 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
   Map<String, Object?> _existingInputSnapshot(Map<String, Object?> yieldData) =>
       {
         'mode': RecipeMode.existingRecipe.name,
-        'crumbDensity': _crumbDensity.name,
         'existing': {
           'outputUnit': _outputUnit.name,
           'ingredients': _existingIngredients
@@ -518,10 +527,13 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                   'unit': item.unit.name,
                   'category': item.category.name,
                   'density': item.density,
+                  'unitWeightGrams': item.unitWeightGrams,
                   'baseFlourOverride': item.baseOverride,
                 },
               )
               .toList(),
+          'scaleMultiplier': _recipeScaleMultiplier,
+          'targetBaseFlourGrams': _targetBaseFlourGrams,
         },
         'yield': yieldData,
       };
@@ -553,6 +565,11 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     'displayTotalMass': result.totalMassInOutputUnit,
     'displayUnit': result.outputUnit.symbol,
     'baseFlourGrams': result.baseFlourGrams,
+    'totalLiquidGrams': result.totalLiquidGrams,
+    'hydrationPercent': result.hydrationPercent,
+    'hydrationClassification': result.hydrationClassification.name,
+    'bakedMassGrams': result.bakedMassGrams,
+    'bakedMassInOutputUnit': result.bakedMassInOutputUnit,
     'fallbackWarning': result.fallbackWarning,
     'ingredients': ingredients.map((item) => item.toJson()).toList(),
     'yield': yieldData,
@@ -682,23 +699,12 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
           (yieldMode == _YieldMode.byUnit ? 8 : 500);
       final creationData = snapshot['creation'];
       final existingData = snapshot['existing'];
-      var restoredCrumbDensity = _CrumbDensity.medium;
-      final savedCrumbDensity = snapshot['crumbDensity'];
-      if (savedCrumbDensity is String) {
-        for (final density in _CrumbDensity.values) {
-          if (density.name == savedCrumbDensity) {
-            restoredCrumbDensity = density;
-            break;
-          }
-        }
-      }
       var isLegacySnapshot = false;
 
       if (creationData is Map) {
         final data = Map<String, Object?>.from(creationData);
         setState(() {
           _mode = _CalculatorMode.fromScratch;
-          _crumbDensity = restoredCrumbDensity;
           _mainFlourGrams = (data['mainFlourGrams'] as num?)?.toDouble();
           _restoreFlourSelection(
             savedName: data['mainFlourName'] as String?,
@@ -755,7 +761,6 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         final entries = data['ingredients'] as List<Object?>? ?? const [];
         setState(() {
           _mode = _CalculatorMode.existingRecipe;
-          _crumbDensity = restoredCrumbDensity;
           _existingIngredients
             ..clear()
             ..addAll(
@@ -769,10 +774,18 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                     item['category']! as String,
                   ),
                   density: (item['density'] as num?)?.toDouble(),
+                  unitWeightGrams: (item['unitWeightGrams'] as num?)
+                      ?.toDouble(),
                   baseOverride: item['baseFlourOverride'] as bool?,
                 );
               }),
             );
+          _recipeScaleMultiplier =
+              (data['scaleMultiplier'] as num?)?.toDouble() ?? 1;
+          _targetBaseFlourGrams = (data['targetBaseFlourGrams'] as num?)
+              ?.toDouble();
+          _targetFlourController.text =
+              _targetBaseFlourGrams?.toString() ?? '';
           _outputUnit = OutputMassUnit.values.byName(
             data['outputUnit']! as String,
           );
@@ -794,7 +807,6 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         }
         setState(() {
           _mode = _CalculatorMode.existingRecipe;
-          _crumbDensity = restoredCrumbDensity;
           _existingIngredients
             ..clear()
             ..addAll(
@@ -865,10 +877,11 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     _newIngredientNameController.clear();
     _newIngredientAmountController.clear();
     _newDensityController.clear();
+    _newUnitWeightController.clear();
+    _targetFlourController.clear();
     _yieldController.clear();
     setState(() {
       _mode = _CalculatorMode.fromScratch;
-      _crumbDensity = _CrumbDensity.medium;
       _mainFlourSelection = 'Harina Blanca (Todo uso)';
       _secondaryFlourSelection = 'Harina de Fuerza';
       _flourBlendRatio = null;
@@ -893,7 +906,10 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
       _newUnit = MeasurementUnit.gram;
       _newCategory = VolumeIngredientCategory.other;
       _newIngredientDensity = null;
+      _newUnitWeightGrams = null;
       _newBaseOverride = null;
+      _recipeScaleMultiplier = 1;
+      _targetBaseFlourGrams = null;
       _outputUnit = OutputMassUnit.gram;
       _yieldMode = _YieldMode.byUnit;
       _yieldValue = 8;
@@ -921,6 +937,13 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
       _showMessage('Indica la densidad del ingrediente en g/ml.');
       return;
     }
+    if (_newUnit == MeasurementUnit.unit &&
+        (_newUnitWeightGrams == null ||
+            !_newUnitWeightGrams!.isFinite ||
+            _newUnitWeightGrams! <= 0)) {
+      _showMessage('Indica un peso por unidad válido en gramos.');
+      return;
+    }
     _editDraft(() {
       _existingIngredients.add(
         _IngredientDraft(
@@ -929,16 +952,148 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
           unit: _newUnit,
           category: _newCategory,
           density: _newIngredientDensity,
+          unitWeightGrams: _newUnitWeightGrams,
           baseOverride: _newBaseOverride,
         ),
       );
       _newIngredientNameController.clear();
       _newIngredientAmountController.clear();
       _newDensityController.clear();
+      _newUnitWeightController.clear();
       _newIngredientDensity = null;
+      _newUnitWeightGrams = null;
       _newBaseOverride = null;
     });
   }
+
+  void _onNewIngredientNameChanged(String value) {
+    final detectedCategory = _detectVolumeCategory(value);
+    final suggestedWeight = _unitWeightForName(value);
+    _editDraft(() {
+      _newCategory = detectedCategory ?? VolumeIngredientCategory.other;
+      _newBaseOverride = null;
+      if (_newUnit == MeasurementUnit.unit) {
+        _newUnitWeightGrams = suggestedWeight;
+        _newUnitWeightController.text = suggestedWeight?.toString() ?? '';
+      }
+    });
+  }
+
+  void _onUnitWeightChanged(String value) {
+    _editDraft(() {
+      _newUnitWeightGrams = double.tryParse(
+        value.trim().replaceAll(',', '.'),
+      );
+    });
+  }
+
+  void _changeRecipeScale(double multiplier) {
+    _targetFlourController.clear();
+    setState(() {
+      _recipeScaleMultiplier = multiplier;
+      _targetBaseFlourGrams = null;
+    });
+    if (_activeCalculation?.recipeMode == RecipeMode.existingRecipe) {
+      unawaited(_calculate(persist: false));
+    }
+  }
+
+  void _changeTargetBaseFlour(String value) {
+    final parsed = double.tryParse(value.trim().replaceAll(',', '.'));
+    if (value.trim().isNotEmpty &&
+        (parsed == null || !parsed.isFinite || parsed <= 0)) {
+      return;
+    }
+    setState(() {
+      _targetBaseFlourGrams = parsed;
+    });
+    if (_activeCalculation?.recipeMode == RecipeMode.existingRecipe) {
+      unawaited(_calculate(persist: false));
+    }
+  }
+
+  double? _newIngredientPreviewGrams() {
+    final amount = double.tryParse(
+      _newIngredientAmountController.text.trim().replaceAll(',', '.'),
+    );
+    if (amount == null || !amount.isFinite || amount < 0) return null;
+    try {
+      return _engine.ingredientWeightGrams(
+        ExistingRecipeIngredientInput(
+          name: _newIngredientNameController.text.trim(),
+          amount: amount,
+          unit: _newUnit,
+          category: _newCategory,
+          customDensityGramsPerMilliliter: _newIngredientDensity,
+          unitWeightGrams: _newUnitWeightGrams,
+        ),
+      );
+    } on CalculatorDomainException {
+      return null;
+    }
+  }
+
+  double? _unitWeightForName(String name) {
+    final words = _ingredientWords(name);
+    if (words.contains('huevo') || words.contains('huevos')) return 50;
+    if (words.contains('yema') || words.contains('yemas')) return 18;
+    if (words.contains('clara') || words.contains('claras')) return 32;
+    return null;
+  }
+
+  VolumeIngredientCategory? _detectVolumeCategory(String name) {
+    final words = _ingredientWords(name);
+    if (words.contains('agua') || words.contains('leche')) {
+      return VolumeIngredientCategory.liquid;
+    }
+    if (words.contains('mantequilla') ||
+        words.contains('aceite') ||
+        words.contains('manteca')) {
+      return VolumeIngredientCategory.fat;
+    }
+    if (words.contains('sal')) return VolumeIngredientCategory.salt;
+    if (words.contains('levadura')) return VolumeIngredientCategory.yeast;
+    if (words.contains('azucar')) return VolumeIngredientCategory.sugar;
+    if (words.contains('harina')) return VolumeIngredientCategory.flour;
+    return null;
+  }
+
+  bool _canBeBaseFlour(String name, VolumeIngredientCategory category) {
+    if (category != VolumeIngredientCategory.flour &&
+        category != VolumeIngredientCategory.other) {
+      return false;
+    }
+    final words = _ingredientWords(name);
+    const excludedNames = [
+      'agua',
+      'leche',
+      'mantequilla',
+      'aceite',
+      'manteca',
+      'sal',
+      'azucar',
+      'levadura',
+      'huevo',
+      'huevos',
+      'yema',
+      'yemas',
+      'clara',
+      'claras',
+    ];
+    return !excludedNames.any(words.contains);
+  }
+
+  Set<String> _ingredientWords(String name) => _normalizeIngredientName(
+    name,
+  ).split(RegExp(r'[^a-z0-9]+')).toSet();
+
+  String _normalizeIngredientName(String name) => name
+      .toLowerCase()
+      .replaceAll(RegExp(r'[áàä]'), 'a')
+      .replaceAll(RegExp(r'[éèë]'), 'e')
+      .replaceAll(RegExp(r'[íìï]'), 'i')
+      .replaceAll(RegExp(r'[óòö]'), 'o')
+      .replaceAll(RegExp(r'[úùü]'), 'u');
 
   void _showMessage(String message) {
     if (!mounted) return;
@@ -997,9 +1152,6 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                     : _buildExistingRecipeForm(),
               ),
             ),
-            const SizedBox(height: 20),
-            _buildCrumbDensitySelector(),
-            const SizedBox(height: 20),
             if (_calculationError case final error?)
               _DomainErrorBanner(error: error),
             SizedBox(
@@ -1035,27 +1187,6 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
       ),
     ),
   );
-
-  Widget _buildCrumbDensitySelector() {
-    final textTheme = Theme.of(context).textTheme;
-    return _SectionCard(
-      title: 'Categoría de densidad',
-      subtitle: 'Elige cómo prefieres la miga; esto no cambia los pesos.',
-      children: [
-        SegmentedButton<_CrumbDensity>(
-          segments: [
-            for (final density in _CrumbDensity.values)
-              ButtonSegment(value: density, label: Text(density.label)),
-          ],
-          selected: {_crumbDensity},
-          onSelectionChanged: (selection) =>
-              _editDraft(() => _crumbDensity = selection.first),
-        ),
-        const SizedBox(height: 8),
-        Text(_crumbDensity.description, style: textTheme.bodySmall),
-      ],
-    );
-  }
 
   Widget _buildCreationForm() {
     BreadCreationResult? preview;
@@ -1601,6 +1732,8 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         const SizedBox(height: 20),
         _buildNewIngredientRow(),
         const SizedBox(height: 20),
+        _buildRecipeScaleControls(),
+        const SizedBox(height: 20),
         _SectionCard(
           title: 'Formato de salida',
           children: [
@@ -1633,6 +1766,8 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         : null;
     final autoBase = _engine.detectsBaseFlourName(item.name);
     final isBase = item.baseOverride ?? autoBase;
+    final isCalculatedBase = rowResult?.isBaseFlour ?? isBase;
+    final canBeBase = _canBeBaseFlour(item.name, item.category);
     final colors = AppTheme.colorsOf(context);
     final textTheme = Theme.of(context).textTheme;
     return Container(
@@ -1666,15 +1801,21 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                   style: AppTheme.tabularNumber(textTheme.bodyMedium),
                 ),
               ),
-              FilterChip(
-                label: const Text('Harina Base'),
-                selected: isBase,
-                onSelected: (selected) => _editDraft(
-                  () => _existingIngredients[index] = item.withBaseOverride(
-                    selected,
-                  ),
-                ),
-              ),
+              if (canBeBase)
+                isCalculatedBase
+                    ? const Chip(label: Text('Base 100%'))
+                    : FilterChip(
+                        label: const Text('Marcar como harina'),
+                        selected: false,
+                        onSelected: (selected) {
+                          if (selected) {
+                            _editDraft(
+                              () => _existingIngredients[index] =
+                                  item.withBaseOverride(true),
+                            );
+                          }
+                        },
+                      ),
             ],
           ),
           if (rowResult != null) ...[
@@ -1693,6 +1834,7 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     final name = _newIngredientNameController.text.trim();
     final autoBase = _engine.detectsBaseFlourName(name);
     final isBase = _newBaseOverride ?? autoBase;
+    final canBeBase = _canBeBaseFlour(name, _newCategory);
     final needsCustomDensity =
         _isVolumeUnit(_newUnit) &&
         _newCategory == VolumeIngredientCategory.other;
@@ -1702,18 +1844,23 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         TextField(
           controller: _newIngredientNameController,
           decoration: const InputDecoration(labelText: 'Nombre'),
-          onChanged: (_) => _editDraft(() {}),
+          onChanged: _onNewIngredientNameChanged,
         ),
-        if (name.isNotEmpty) ...[
+        if (name.isNotEmpty && canBeBase) ...[
           const SizedBox(height: 10),
           Align(
             alignment: Alignment.centerLeft,
-            child: FilterChip(
-              label: const Text('Harina Base'),
-              selected: isBase,
-              onSelected: (selected) =>
-                  _editDraft(() => _newBaseOverride = selected),
-            ),
+            child: isBase
+                ? const Chip(label: Text('Base 100%'))
+                : FilterChip(
+                    label: const Text('Marcar como harina'),
+                    selected: false,
+                    onSelected: (selected) {
+                      if (selected) {
+                        _editDraft(() => _newBaseOverride = true);
+                      }
+                    },
+                  ),
           ),
         ],
         const SizedBox(height: 12),
@@ -1726,6 +1873,13 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
           ],
           onChanged: (_) => _editDraft(() {}),
         ),
+        if (_newIngredientPreviewGrams() case final preview?) ...[
+          const SizedBox(height: 4),
+          Text(
+            '≈ ${preview.toStringAsFixed(1)} g',
+            style: AppTheme.tabularNumber(Theme.of(context).textTheme.bodySmall),
+          ),
+        ],
         const SizedBox(height: 12),
         DropdownButtonFormField<MeasurementUnit>(
           initialValue: _newUnit,
@@ -1735,12 +1889,36 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
               DropdownMenuItem(value: unit, child: Text(unit.symbol)),
           ],
           onChanged: (unit) {
-            if (unit != null) _editDraft(() => _newUnit = unit);
+            if (unit != null) {
+              _editDraft(() {
+                _newUnit = unit;
+                if (unit == MeasurementUnit.unit) {
+                  _newUnitWeightGrams = _unitWeightForName(
+                    _newIngredientNameController.text,
+                  );
+                  _newUnitWeightController.text =
+                      _newUnitWeightGrams?.toString() ?? '';
+                }
+              });
+            }
           },
         ),
+        if (_newUnit == MeasurementUnit.unit) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: _newUnitWeightController,
+            decoration: const InputDecoration(labelText: 'Peso por unidad (g)'),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+            ],
+            onChanged: _onUnitWeightChanged,
+          ),
+        ],
         const SizedBox(height: 12),
         if (_isVolumeUnit(_newUnit)) ...[
           DropdownButtonFormField<VolumeIngredientCategory>(
+            key: ValueKey(_newCategory),
             initialValue: _newCategory,
             decoration: const InputDecoration(
               labelText: 'Tipo de ingrediente para convertir volumen',
@@ -1755,8 +1933,20 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                 child: Text('Líquido (240 g/taza)'),
               ),
               DropdownMenuItem(
+                value: VolumeIngredientCategory.fat,
+                child: Text('Grasa (227 g/taza)'),
+              ),
+              DropdownMenuItem(
+                value: VolumeIngredientCategory.salt,
+                child: Text('Sal (1.20 g/ml)'),
+              ),
+              DropdownMenuItem(
                 value: VolumeIngredientCategory.sugar,
                 child: Text('Azúcar (200 g/taza)'),
+              ),
+              DropdownMenuItem(
+                value: VolumeIngredientCategory.yeast,
+                child: Text('Levadura (0.65 g/ml)'),
               ),
               DropdownMenuItem(
                 value: VolumeIngredientCategory.other,
@@ -1802,6 +1992,36 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
       ],
     );
   }
+
+  Widget _buildRecipeScaleControls() => _SectionCard(
+    title: 'Escalado rápido de receta',
+    subtitle: 'Ajusta todos los ingredientes manteniendo sus porcentajes.',
+    children: [
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final multiplier in [0.5, 1.0, 2.0])
+            ChoiceChip(
+              label: Text('×${_yieldText(multiplier)}'),
+              selected:
+                  _targetBaseFlourGrams == null &&
+                  _recipeScaleMultiplier == multiplier,
+              onSelected: (_) => _changeRecipeScale(multiplier),
+            ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _targetFlourController,
+        decoration: const InputDecoration(labelText: 'Harina objetivo (g)'),
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+        ],
+        onChanged: _changeTargetBaseFlour,
+      ),
+    ],
+  );
 
   Widget _buildResultPanel(_ActiveCalculation calculation) {
     final isByUnits = calculation.yieldMode == _YieldMode.byUnit;
@@ -1873,6 +2093,27 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                   ),
             if (calculation.recipeMode == RecipeMode.existingRecipe)
               _fallbackWarning(calculation),
+            if (calculation.existingRecipeSummary case final summary?) ...[
+              const SizedBox(height: 8),
+              _SectionCard(
+                title: 'Diagnóstico de hidratación',
+                children: [
+                  Text(
+                    '${summary.hydrationPercent.toStringAsFixed(1)}% · '
+                    '${summary.hydrationClassification.label}',
+                    style: AppTheme.tabularNumber(textTheme.bodyMedium),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Después del horneado: '
+                    '${summary.bakedMassInOutputUnit.toStringAsFixed(2)} '
+                    '${summary.outputUnit.symbol} '
+                    '(14% de merma)',
+                    style: AppTheme.tabularNumber(textTheme.bodyMedium),
+                  ),
+                ],
+              ),
+            ],
             const Divider(),
             Text('Rendimiento de masa', style: textTheme.titleMedium),
             const SizedBox(height: 12),
@@ -2354,6 +2595,7 @@ extension on MeasurementUnit {
     MeasurementUnit.cup => 'taza',
     MeasurementUnit.tablespoon => 'cda',
     MeasurementUnit.teaspoon => 'cdta',
+    MeasurementUnit.unit => 'unidad',
   };
 }
 

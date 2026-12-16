@@ -207,11 +207,23 @@ enum MeasurementUnit {
   cup,
   tablespoon,
   teaspoon,
+  unit,
 }
 
-enum VolumeIngredientCategory { flour, liquid, sugar, other }
+enum VolumeIngredientCategory { flour, liquid, fat, salt, sugar, yeast, other }
 
 enum OutputMassUnit { gram, kilogram, pound, ounce }
+
+enum HydrationClassification {
+  firm('Masa firme (bagels, pretzels, pan de molde compacto)'),
+  dailyBread('Pan diario (miga equilibrada)'),
+  openCrumb('Miga abierta / artesanal'),
+  highHydration('Alta hidratación (ciabatta, focaccia)');
+
+  const HydrationClassification(this.label);
+
+  final String label;
+}
 
 class ExistingRecipeIngredientInput {
   const ExistingRecipeIngredientInput({
@@ -221,6 +233,7 @@ class ExistingRecipeIngredientInput {
     this.category = VolumeIngredientCategory.other,
     this.customDensityGramsPerMilliliter,
     this.baseFlourOverride,
+    this.unitWeightGrams,
   });
 
   final String name;
@@ -228,6 +241,7 @@ class ExistingRecipeIngredientInput {
   final MeasurementUnit unit;
   final VolumeIngredientCategory category;
   final double? customDensityGramsPerMilliliter;
+  final double? unitWeightGrams;
 
   /// `null` uses lexical detection, otherwise manually forces on or off.
   final bool? baseFlourOverride;
@@ -241,6 +255,7 @@ class ExistingRecipeIngredientResult {
     required this.weightGrams,
     required this.isBaseFlour,
     required this.bakerPercent,
+    this.category = VolumeIngredientCategory.other,
   });
 
   final String name;
@@ -249,6 +264,7 @@ class ExistingRecipeIngredientResult {
   final double weightGrams;
   final bool isBaseFlour;
   final double bakerPercent;
+  final VolumeIngredientCategory category;
 }
 
 class ExistingRecipeResult {
@@ -267,6 +283,88 @@ class ExistingRecipeResult {
   final OutputMassUnit outputUnit;
   final double totalMassInOutputUnit;
   final String? fallbackWarning;
+
+  double get totalLiquidGrams => ingredients
+      .where(
+        (ingredient) => ingredient.category == VolumeIngredientCategory.liquid,
+      )
+      .fold(0, (total, ingredient) => total + ingredient.weightGrams);
+
+  double get hydrationPercent => totalLiquidGrams / baseFlourGrams * 100;
+
+  HydrationClassification get hydrationClassification {
+    final hydrationRatio = totalLiquidGrams / baseFlourGrams;
+    if (hydrationRatio < 0.58) return HydrationClassification.firm;
+    if (hydrationRatio <= 0.68) return HydrationClassification.dailyBread;
+    if (hydrationRatio <= 0.78) return HydrationClassification.openCrumb;
+    return HydrationClassification.highHydration;
+  }
+
+  double get bakedMassGrams => totalMassGrams * 0.86;
+
+  double get bakedMassInOutputUnit => totalMassInOutputUnit * 0.86;
+
+  ExistingRecipeResult scaled({
+    double? multiplier,
+    double? targetBaseFlourGrams,
+  }) {
+    if (multiplier != null && targetBaseFlourGrams != null) {
+      throw const CalculatorDomainException(
+        CalculatorErrorCode.invalidInput,
+        'Usa un multiplicador o un peso objetivo de harina, no ambos.',
+      );
+    }
+    if (targetBaseFlourGrams != null &&
+        (!targetBaseFlourGrams.isFinite || targetBaseFlourGrams <= 0)) {
+      throw const CalculatorDomainException(
+        CalculatorErrorCode.invalidInput,
+        'La harina objetivo debe ser mayor que 0 g.',
+      );
+    }
+    final scale = targetBaseFlourGrams == null
+        ? multiplier ?? 1
+        : targetBaseFlourGrams / baseFlourGrams;
+    if (!scale.isFinite || scale <= 0) {
+      throw const CalculatorDomainException(
+        CalculatorErrorCode.invalidInput,
+        'El multiplicador debe ser mayor que 0.',
+      );
+    }
+    final scaledIngredients = List<ExistingRecipeIngredientResult>.unmodifiable(
+      ingredients.map(
+        (ingredient) => ExistingRecipeIngredientResult(
+          name: ingredient.name,
+          originalAmount: ingredient.originalAmount,
+          originalUnit: ingredient.originalUnit,
+          weightGrams: ingredient.weightGrams * scale,
+          isBaseFlour: ingredient.isBaseFlour,
+          bakerPercent: ingredient.bakerPercent,
+          category: ingredient.category,
+        ),
+      ),
+    );
+    final scaledTotalMass = totalMassGrams * scale;
+    final scaledBaseFlour = baseFlourGrams * scale;
+    if (!scaledTotalMass.isFinite || !scaledBaseFlour.isFinite) {
+      throw const CalculatorDomainException(
+        CalculatorErrorCode.invalidInput,
+        'El peso escalado excede el rango permitido.',
+      );
+    }
+    final scaledFallbackWarning = fallbackWarning == null
+        ? null
+        : 'No se detectó una harina base; se usó '
+              '"${scaledIngredients.firstWhere((ingredient) => ingredient.isBaseFlour).name}" '
+              '($scaledBaseFlour g) como base.';
+    return ExistingRecipeResult(
+      ingredients: scaledIngredients,
+      baseFlourGrams: scaledBaseFlour,
+      totalMassGrams: scaledTotalMass,
+      outputUnit: outputUnit,
+      totalMassInOutputUnit: totalMassInOutputUnit * scale,
+      fallbackWarning: scaledFallbackWarning,
+    );
+  }
 }
 
 class DoughDivisionResult {
@@ -289,7 +387,7 @@ class CalculatorEngine {
 
   bool detectsBaseFlourName(String name) => _isLikelyBaseFlour(name);
 
-BreadCreationResult calculateBreadCreation(BreadCreationInput input) {
+  BreadCreationResult calculateBreadCreation(BreadCreationInput input) {
     _requirePositiveFinite(input.mainFlourGrams, 'El total de harina');
     _requireRange(input.saltPercent, 1.5, 2, 'La sal');
     _requireRange(input.sugarPercent, 8, 15, 'El azúcar');
@@ -429,7 +527,7 @@ BreadCreationResult calculateBreadCreation(BreadCreationInput input) {
         ingredient.amount,
         'La cantidad de ${ingredient.name}',
       );
-      weights.add(_toGrams(ingredient));
+      weights.add(ingredientWeightGrams(ingredient));
       detectedBaseFlours.add(
         ingredient.baseFlourOverride ?? _isLikelyBaseFlour(ingredient.name),
       );
@@ -481,6 +579,7 @@ BreadCreationResult calculateBreadCreation(BreadCreationInput input) {
         weightGrams: weights[index],
         isBaseFlour: baseFlours[index],
         bakerPercent: weights[index] / baseFlourGrams * 100,
+        category: ingredients[index].category,
       ),
       growable: false,
     );
@@ -610,7 +709,33 @@ BreadCreationResult calculateBreadCreation(BreadCreationInput input) {
         return _volumeToGrams(ingredient, ingredient.amount * 15);
       case MeasurementUnit.teaspoon:
         return _volumeToGrams(ingredient, ingredient.amount * 5);
+      case MeasurementUnit.unit:
+        final unitWeightGrams = ingredient.unitWeightGrams;
+        if (unitWeightGrams == null ||
+            !unitWeightGrams.isFinite ||
+            unitWeightGrams <= 0) {
+          throw CalculatorDomainException(
+            CalculatorErrorCode.invalidInput,
+            'Indica un peso por unidad válido para "${ingredient.name}".',
+          );
+        }
+        return ingredient.amount * unitWeightGrams;
     }
+  }
+
+  double ingredientWeightGrams(ExistingRecipeIngredientInput ingredient) {
+    _requireNonNegativeFinite(
+      ingredient.amount,
+      'La cantidad de ${ingredient.name}',
+    );
+    final weight = _toGrams(ingredient);
+    if (!weight.isFinite) {
+      throw const CalculatorDomainException(
+        CalculatorErrorCode.invalidInput,
+        'El peso calculado excede el rango permitido.',
+      );
+    }
+    return weight;
   }
 
   double _volumeToGrams(
@@ -620,7 +745,10 @@ BreadCreationResult calculateBreadCreation(BreadCreationInput input) {
     final density = switch (ingredient.category) {
       VolumeIngredientCategory.flour => 125 / 240,
       VolumeIngredientCategory.liquid => 1.0,
+      VolumeIngredientCategory.fat => 227 / 240,
+      VolumeIngredientCategory.salt => 1.20,
       VolumeIngredientCategory.sugar => 200 / 240,
+      VolumeIngredientCategory.yeast => 0.65,
       VolumeIngredientCategory.other =>
         ingredient.customDensityGramsPerMilliliter,
     };

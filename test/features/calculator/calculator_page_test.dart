@@ -1,12 +1,12 @@
+import 'package:calculadora_pan/features/calculator/domain/calculator_engine.dart';
 import 'package:calculadora_pan/features/calculator/presentation/calculator_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  Widget buildSubject() => const ProviderScope(
-    child: MaterialApp(home: CalculatorPage()),
-  );
+  Widget buildSubject() =>
+      const ProviderScope(child: MaterialApp(home: CalculatorPage()));
 
   testWidgets('shows total flour input and the selected blend percentages', (
     tester,
@@ -38,6 +38,70 @@ void main() {
   });
 
   testWidgets(
+    'existing recipes show functional scaling and unit weight preview',
+    (tester) async {
+      await tester.pumpWidget(buildSubject());
+
+      await tester.tap(find.text('Agregar receta'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Categoría de densidad'), findsNothing);
+      expect(find.text('Escalado rápido de receta'), findsOneWidget);
+      expect(find.text('Harina objetivo (g)'), findsOneWidget);
+
+      final nameField = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == 'Nombre',
+      );
+      await tester.enterText(nameField, 'Huevo');
+      await tester.pump();
+      expect(find.text('Marcar como harina'), findsNothing);
+
+      final unitDropdown = find.byWidgetPredicate(
+        (widget) => widget is DropdownButtonFormField<MeasurementUnit>,
+      );
+      await tester.tap(unitDropdown);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('unidad').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('unidad').last);
+      await tester.pumpAndSettle();
+
+      final unitWeightField = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.labelText == 'Peso por unidad (g)',
+      );
+      expect(
+        tester.widget<TextField>(unitWeightField).controller?.text,
+        '50.0',
+      );
+
+      final amountField = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == 'Cantidad',
+      );
+      await tester.enterText(amountField, '2');
+      await tester.pump();
+      expect(find.text('≈ 100.0 g'), findsOneWidget);
+
+      await tester.ensureVisible(nameField);
+      await tester.enterText(nameField, 'Agua');
+      await tester.pump();
+      await tester.ensureVisible(unitDropdown);
+      await tester.tap(unitDropdown);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('ml').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ml').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Líquido (240 g/taza)'), findsOneWidget);
+      expect(find.text('≈ 2.0 g'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'caps combined fat percentage at 25% when two or three fats are selected',
     (tester) async {
       await tester.pumpWidget(buildSubject());
@@ -49,14 +113,12 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
 
-      expect(
-        find.textContaining('Grasa total: 15%'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Grasa total: 15%'), findsOneWidget);
 
       // Select margarine (2nd fat): max available should be 10%.
       final margarineChip = find.widgetWithText(FilterChip, 'Margarina');
       await tester.ensureVisible(margarineChip);
+      await tester.pumpAndSettle();
       await tester.tap(margarineChip);
       await tester.pump();
 
@@ -71,10 +133,7 @@ void main() {
       await tester.enterText(margarineField, '12');
       await tester.pump();
 
-      expect(
-        find.textContaining('Máximo disponible: 10.0%'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Máximo disponible: 10.0%'), findsOneWidget);
       expect(find.textContaining('Grasa total: 15%'), findsOneWidget);
 
       // Typing 7% in margarine succeeds (total 22%).
@@ -87,6 +146,7 @@ void main() {
       // Select shortening (3rd fat): max available should be 3%.
       final shorteningChip = find.widgetWithText(FilterChip, 'Manteca');
       await tester.ensureVisible(shorteningChip);
+      await tester.pumpAndSettle();
       await tester.tap(shorteningChip);
       await tester.pump();
 
