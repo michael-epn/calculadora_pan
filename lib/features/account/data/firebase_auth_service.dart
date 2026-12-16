@@ -93,12 +93,16 @@ class FirebaseAuthService {
     if (token == null || token.isEmpty) {
       throw StateError('No se pudo renovar la sesión para eliminar la cuenta.');
     }
-    await _functions
-        .httpsCallable(
-          'onUserDeletedCascade',
-          options: HttpsCallableOptions(timeout: const Duration(minutes: 9)),
-        )
-        .call<Object?>();
+    try {
+      await _functions
+          .httpsCallable(
+            'onUserDeletedCascade',
+            options: HttpsCallableOptions(timeout: const Duration(minutes: 9)),
+          )
+          .call<Object?>();
+    } on FirebaseFunctionsException catch (error) {
+      if (error.code != 'not-found') rethrow;
+    }
     if (_googleInitialization != null || supportsGoogleReauthentication) {
       await _initializeGoogleSignIn();
       await _googleSignIn.signOut();
