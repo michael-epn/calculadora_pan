@@ -1,5 +1,8 @@
+import 'package:calculadora_pan/core/database/app_database.dart';
+import 'package:calculadora_pan/core/providers.dart';
 import 'package:calculadora_pan/features/calculator/domain/calculator_engine.dart';
 import 'package:calculadora_pan/features/calculator/presentation/calculator_page.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,69 +40,100 @@ void main() {
     expect(find.text('400.0 g'), findsOneWidget);
   });
 
-  testWidgets(
-    'existing recipes show functional scaling and unit weight preview',
-    (tester) async {
-      await tester.pumpWidget(buildSubject());
+  testWidgets('shows and scales the creation result from a ×1 base', (
+    tester,
+  ) async {
+    final database = AppDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(database)],
+        child: const MaterialApp(home: CalculatorPage()),
+      ),
+    );
 
-      await tester.tap(find.text('Agregar receta'));
-      await tester.pumpAndSettle();
+    final calculateButton = find.text('Calcular');
+    await tester.dragUntilVisible(
+      calculateButton,
+      find.byType(ListView).first,
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(calculateButton);
+    await tester.pumpAndSettle();
 
-      expect(find.text('Categoría de densidad'), findsNothing);
-      expect(find.text('Escalado rápido de receta'), findsOneWidget);
-      expect(find.text('Harina objetivo (g)'), findsOneWidget);
+    expect(find.text('Escalar lote'), findsOneWidget);
+    expect(find.text('Tabla resumen'), findsOneWidget);
+    expect(find.text('Cantidad (g)'), findsOneWidget);
+    expect(find.text('Equivalencia (g)'), findsNothing);
+    expect(find.text('Diagnóstico de hidratación'), findsOneWidget);
+    final scaleChips = find.byType(ChoiceChip);
+    expect(scaleChips, findsNWidgets(4));
+    expect(find.textContaining('Mostrando lote ×1'), findsOneWidget);
+    tester.widget<ChoiceChip>(scaleChips.at(2)).onSelected!(true);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Mostrando lote ×2'), findsOneWidget);
+  });
 
-      final nameField = find.byWidgetPredicate(
-        (widget) =>
-            widget is TextField && widget.decoration?.labelText == 'Nombre',
-      );
-      await tester.enterText(nameField, 'Huevo');
-      await tester.pump();
-      expect(find.text('Marcar como harina'), findsNothing);
+  testWidgets('existing recipe form defers scaling and previews unit weights', (
+    tester,
+  ) async {
+    await tester.pumpWidget(buildSubject());
 
-      final unitDropdown = find.byWidgetPredicate(
-        (widget) => widget is DropdownButtonFormField<MeasurementUnit>,
-      );
-      await tester.tap(unitDropdown);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('unidad').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('unidad').last);
-      await tester.pumpAndSettle();
+    await tester.tap(find.text('Agregar receta'));
+    await tester.pumpAndSettle();
 
-      final unitWeightField = find.byWidgetPredicate(
-        (widget) =>
-            widget is TextField &&
-            widget.decoration?.labelText == 'Peso por unidad (g)',
-      );
-      expect(
-        tester.widget<TextField>(unitWeightField).controller?.text,
-        '50.0',
-      );
+    expect(find.text('Categoría de densidad'), findsNothing);
+    expect(find.text('Escalar lote'), findsNothing);
+    expect(find.text('Harina total deseada (g)'), findsNothing);
 
-      final amountField = find.byWidgetPredicate(
-        (widget) =>
-            widget is TextField && widget.decoration?.labelText == 'Cantidad',
-      );
-      await tester.enterText(amountField, '2');
-      await tester.pump();
-      expect(find.text('≈ 100.0 g'), findsOneWidget);
+    final nameField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'Nombre',
+    );
+    await tester.enterText(nameField, 'Huevo');
+    await tester.pump();
+    expect(find.text('Marcar como harina'), findsNothing);
 
-      await tester.ensureVisible(nameField);
-      await tester.enterText(nameField, 'Agua');
-      await tester.pump();
-      await tester.ensureVisible(unitDropdown);
-      await tester.tap(unitDropdown);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('ml').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('ml').last);
-      await tester.pumpAndSettle();
+    final unitDropdown = find.byWidgetPredicate(
+      (widget) => widget is DropdownButtonFormField<MeasurementUnit>,
+    );
+    await tester.tap(unitDropdown);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('unidad').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('unidad').last);
+    await tester.pumpAndSettle();
 
-      expect(find.text('Líquido (240 g/taza)'), findsOneWidget);
-      expect(find.text('≈ 2.0 g'), findsOneWidget);
-    },
-  );
+    final unitWeightField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'Peso por unidad (g)',
+    );
+    expect(tester.widget<TextField>(unitWeightField).controller?.text, '50.0');
+
+    final amountField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'Cantidad',
+    );
+    await tester.enterText(amountField, '2');
+    await tester.pump();
+    expect(find.text('≈ 100.0 g'), findsOneWidget);
+
+    await tester.ensureVisible(nameField);
+    await tester.enterText(nameField, 'Agua');
+    await tester.pump();
+    await tester.ensureVisible(unitDropdown);
+    await tester.tap(unitDropdown);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ml').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ml').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Líquido (240 g/taza)'), findsOneWidget);
+    expect(find.text('≈ 2.0 g'), findsOneWidget);
+  });
 
   testWidgets(
     'caps combined fat percentage at 25% when two or three fats are selected',

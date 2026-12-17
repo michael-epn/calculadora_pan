@@ -931,6 +931,113 @@ void main() {
         throwsA(isA<CalculatorDomainException>()),
       );
     });
+
+    group('summary rows, diagnostics, and scaling', () {
+      test('builds creation rows without original units and existing rows with them', () {
+        final creation = engine.calculateBreadCreation(creationInput());
+        final creationRows = engine.buildSummaryRows(
+          creationResult: creation,
+        );
+        final existing = engine.calculateExistingRecipe(
+          ingredients: [
+            ingredient('Harina', 500, MeasurementUnit.gram),
+            ingredient(
+              'Huevo',
+              4,
+              MeasurementUnit.unit,
+              unitWeightGrams: 50,
+            ),
+          ],
+          outputUnit: OutputMassUnit.gram,
+        );
+        final existingRows = engine.buildSummaryRows(
+          existingRecipeResult: existing,
+        );
+
+        expect(creationRows, isNotEmpty);
+        expect(
+          creationRows.every(
+            (row) => row.originalAmount == null && row.originalUnit == null,
+          ),
+          isTrue,
+        );
+        expect(existingRows, hasLength(2));
+        expect(existingRows.last.originalAmount, 4);
+        expect(existingRows.last.originalUnit, 'unidad');
+      });
+
+      test('scaling preserves baker percentages and scales grams and source units', () {
+        final base = engine.calculateExistingRecipe(
+          ingredients: [
+            ingredient('Harina', 500, MeasurementUnit.gram),
+            ingredient(
+              'Huevo',
+              4,
+              MeasurementUnit.unit,
+              unitWeightGrams: 50,
+            ),
+            ingredient(
+              'Agua',
+              300,
+              MeasurementUnit.gram,
+              category: VolumeIngredientCategory.liquid,
+            ),
+          ],
+          outputUnit: OutputMassUnit.gram,
+        );
+        final rows = engine.buildSummaryRows(existingRecipeResult: base);
+        final doubledRows = rows.map((row) => row.scaled(2)).toList();
+        final doubled = base.scaled(multiplier: 2);
+        final divided = engine.divideByUnits(
+          totalMass: engine.scaleMass(base.totalMassGrams, 2),
+          unitCount: 4,
+        );
+
+        expect(doubledRows.map((row) => row.bakerPercent), [100, 40, 60]);
+        expect(doubledRows.map((row) => row.baseGrams), [1000, 400, 600]);
+        expect(doubledRows[1].originalAmount, 8);
+        expect(doubled.ingredients[1].originalAmount, 8);
+        expect(doubled.totalMassGrams, 2000);
+        expect(doubled.bakedMassGrams, 1720);
+        expect(divided.massPerPiece, 500);
+      });
+
+      test('diagnoses creation hydration with and without a pre-ferment', () {
+        final withoutPreFerment = engine.calculateBreadCreation(
+          creationInput(
+            eggsEnabled: true,
+            eggs: 10,
+            milkEnabled: true,
+            milk: 10,
+          ),
+        );
+        final withPreFerment = engine.calculateBreadCreation(
+          creationInput(
+            preFerment: const PreFermentInput(
+              type: PreFermentType.sponge,
+              flourGrams: 100,
+              hydrationPercent: 65,
+              yeastPercent: 2,
+            ),
+          ),
+        );
+
+        expect(withoutPreFerment.hydrationPercent, closeTo(66.6667, 0.001));
+        expect(
+          withoutPreFerment.hydrationDiagnostic,
+          HydrationDiagnostic.dailyBread,
+        );
+        expect(withPreFerment.hydrationPercent, closeTo(60.6061, 0.001));
+        expect(
+          withPreFerment.hydrationDiagnostic,
+          HydrationDiagnostic.dailyBread,
+        );
+        expect(
+          withoutPreFerment.bakedMassGrams,
+          closeTo(withoutPreFerment.totalDoughGrams * 0.86, 1e-9),
+        );
+      });
+    });
   });
 }
 

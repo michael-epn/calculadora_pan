@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../data/export_dto.dart';
 import '../../features/account/domain/user_profile.dart';
 import '../../features/calculator/domain/calculation_cache_item.dart';
+import '../../features/calculator/domain/calculator_engine.dart';
 import '../../features/library/domain/bread_collection.dart';
 import '../../features/library/domain/recipe.dart';
 import 'sync_status.dart';
@@ -65,6 +66,12 @@ class Recipes extends Table {
   TextColumn get prefermentData => text().nullable()();
   TextColumn get yieldConfig => text()();
   TextColumn get portioningConfig => text().nullable()();
+  TextColumn get summaryRows => text().nullable()();
+  TextColumn get summaryMode => text().nullable()();
+  RealColumn get scaleFactor => real().withDefault(const Constant(1))();
+  RealColumn get hydrationPercent => real().nullable()();
+  TextColumn get hydrationDiagnostic => text().nullable()();
+  RealColumn get bakedMassGrams => real().nullable()();
   RealColumn get totalMassGrams => real()();
   RealColumn get latitude => real().nullable()();
   RealColumn get longitude => real().nullable()();
@@ -136,7 +143,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -147,6 +154,14 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 3) {
         await migrator.addColumn(recipes, recipes.portioningConfig);
+      }
+      if (from < 6) {
+        await migrator.addColumn(recipes, recipes.summaryRows);
+        await migrator.addColumn(recipes, recipes.summaryMode);
+        await migrator.addColumn(recipes, recipes.scaleFactor);
+        await migrator.addColumn(recipes, recipes.hydrationPercent);
+        await migrator.addColumn(recipes, recipes.hydrationDiagnostic);
+        await migrator.addColumn(recipes, recipes.bakedMassGrams);
       }
       if (from < 4) {
         await migrator.alterTable(TableMigration(recipes));
@@ -388,6 +403,12 @@ class AppDatabase extends _$AppDatabase {
       prefermentData: recipe.prefermentData,
       yieldConfig: recipe.yieldConfig,
       portioningConfig: recipe.portioningConfig,
+      summaryRows: recipe.summaryRows,
+      summaryMode: recipe.summaryMode,
+      scaleFactor: recipe.scaleFactor,
+      hydrationPercent: recipe.hydrationPercent,
+      hydrationDiagnostic: recipe.hydrationDiagnostic,
+      bakedMassGrams: recipe.bakedMassGrams,
       totalMassGrams: recipe.totalMassGrams,
       latitude: recipe.latitude,
       longitude: recipe.longitude,
@@ -872,6 +893,12 @@ class AppDatabase extends _$AppDatabase {
             prefermentData: recipe.prefermentData,
             yieldConfig: recipe.yieldConfig,
             portioningConfig: recipe.portioningConfig,
+            summaryRows: recipe.summaryRows,
+            summaryMode: recipe.summaryMode,
+            scaleFactor: recipe.scaleFactor,
+            hydrationPercent: recipe.hydrationPercent,
+            hydrationDiagnostic: recipe.hydrationDiagnostic,
+            bakedMassGrams: recipe.bakedMassGrams,
             totalMassGrams: recipe.totalMassGrams,
             latitude: recipe.latitude,
             longitude: recipe.longitude,
@@ -1034,6 +1061,18 @@ class AppDatabase extends _$AppDatabase {
                 ? null
                 : jsonEncode(recipe.portioningConfig!.toJson()),
           ),
+          summaryRows: Value(
+            recipe.summaryRows == null
+                ? null
+                : jsonEncode(
+                    recipe.summaryRows!.map((row) => row.toJson()).toList(),
+                  ),
+          ),
+          summaryMode: Value(recipe.summaryMode?.name),
+          scaleFactor: Value(recipe.scaleFactor),
+          hydrationPercent: Value(recipe.hydrationPercent),
+          hydrationDiagnostic: Value(recipe.hydrationDiagnostic?.name),
+          bakedMassGrams: Value(recipe.bakedMassGrams),
           totalMassGrams: recipe.totalMassGrams,
           latitude: Value(recipe.latitude),
           longitude: Value(recipe.longitude),
@@ -1190,6 +1229,24 @@ class AppDatabase extends _$AppDatabase {
         : YieldConfig.fromJson(
             Map<String, Object?>.from(jsonDecode(row.portioningConfig!) as Map),
           ),
+    summaryRows: row.summaryRows == null
+        ? null
+        : (jsonDecode(row.summaryRows!) as List<Object?>)
+              .map(
+                (item) => RecipeSummaryRow.fromJson(
+                  Map<String, Object?>.from(item! as Map),
+                ),
+              )
+              .toList(growable: false),
+    summaryMode: row.summaryMode == null
+        ? null
+        : RecipeSummaryMode.values.byName(row.summaryMode!),
+    scaleFactor: row.scaleFactor,
+    hydrationPercent: row.hydrationPercent,
+    hydrationDiagnostic: row.hydrationDiagnostic == null
+        ? null
+        : HydrationDiagnostic.values.byName(row.hydrationDiagnostic!),
+    bakedMassGrams: row.bakedMassGrams,
     totalMassGrams: row.totalMassGrams,
     latitude: row.latitude,
     longitude: row.longitude,

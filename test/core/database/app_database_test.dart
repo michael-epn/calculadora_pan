@@ -1,6 +1,7 @@
 import 'package:calculadora_pan/core/database/app_database.dart';
 import 'package:calculadora_pan/core/database/sync_status.dart';
 import 'package:calculadora_pan/features/calculator/domain/calculation_cache_item.dart';
+import 'package:calculadora_pan/features/calculator/domain/calculator_engine.dart';
 import 'package:calculadora_pan/features/account/domain/user_profile.dart';
 import 'package:calculadora_pan/features/library/domain/bread_collection.dart';
 import 'package:calculadora_pan/features/library/domain/recipe.dart';
@@ -116,6 +117,18 @@ void main() {
             targetValue: 250,
             unit: 'g',
           ),
+          summaryRows: const [
+            RecipeSummaryRow(
+              ingredientName: 'Harina',
+              bakerPercent: 100,
+              baseGrams: 400,
+            ),
+          ],
+          summaryMode: RecipeSummaryMode.creation,
+          scaleFactor: 2,
+          hydrationPercent: 68,
+          hydrationDiagnostic: HydrationDiagnostic.dailyBread,
+          bakedMassGrams: 344,
           totalMassGrams: 400,
           localPhotoThumbnailPath: 'thumbnail.jpg',
         ),
@@ -128,6 +141,12 @@ void main() {
       expect(savedRecipe.title, 'Pan guardado');
       expect(savedRecipe.localPhotoThumbnailPath, 'thumbnail.jpg');
       expect(savedRecipe.portioningConfig?.targetValue, 250);
+      expect(savedRecipe.summaryRows?.single.baseGrams, 400);
+      expect(savedRecipe.summaryMode, RecipeSummaryMode.creation);
+      expect(savedRecipe.scaleFactor, 2);
+      expect(savedRecipe.hydrationPercent, 68);
+      expect(savedRecipe.hydrationDiagnostic, HydrationDiagnostic.dailyBread);
+      expect(savedRecipe.bakedMassGrams, 344);
     },
   );
 

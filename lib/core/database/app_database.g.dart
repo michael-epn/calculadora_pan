@@ -1362,6 +1362,73 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _summaryRowsMeta = const VerificationMeta(
+    'summaryRows',
+  );
+  @override
+  late final GeneratedColumn<String> summaryRows = GeneratedColumn<String>(
+    'summary_rows',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _summaryModeMeta = const VerificationMeta(
+    'summaryMode',
+  );
+  @override
+  late final GeneratedColumn<String> summaryMode = GeneratedColumn<String>(
+    'summary_mode',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _scaleFactorMeta = const VerificationMeta(
+    'scaleFactor',
+  );
+  @override
+  late final GeneratedColumn<double> scaleFactor = GeneratedColumn<double>(
+    'scale_factor',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _hydrationPercentMeta = const VerificationMeta(
+    'hydrationPercent',
+  );
+  @override
+  late final GeneratedColumn<double> hydrationPercent = GeneratedColumn<double>(
+    'hydration_percent',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _hydrationDiagnosticMeta =
+      const VerificationMeta('hydrationDiagnostic');
+  @override
+  late final GeneratedColumn<String> hydrationDiagnostic =
+      GeneratedColumn<String>(
+        'hydration_diagnostic',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _bakedMassGramsMeta = const VerificationMeta(
+    'bakedMassGrams',
+  );
+  @override
+  late final GeneratedColumn<double> bakedMassGrams = GeneratedColumn<double>(
+    'baked_mass_grams',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _totalMassGramsMeta = const VerificationMeta(
     'totalMassGrams',
   );
@@ -1495,6 +1562,12 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
     prefermentData,
     yieldConfig,
     portioningConfig,
+    summaryRows,
+    summaryMode,
+    scaleFactor,
+    hydrationPercent,
+    hydrationDiagnostic,
+    bakedMassGrams,
     totalMassGrams,
     latitude,
     longitude,
@@ -1598,6 +1671,60 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
         portioningConfig.isAcceptableOrUnknown(
           data['portioning_config']!,
           _portioningConfigMeta,
+        ),
+      );
+    }
+    if (data.containsKey('summary_rows')) {
+      context.handle(
+        _summaryRowsMeta,
+        summaryRows.isAcceptableOrUnknown(
+          data['summary_rows']!,
+          _summaryRowsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('summary_mode')) {
+      context.handle(
+        _summaryModeMeta,
+        summaryMode.isAcceptableOrUnknown(
+          data['summary_mode']!,
+          _summaryModeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('scale_factor')) {
+      context.handle(
+        _scaleFactorMeta,
+        scaleFactor.isAcceptableOrUnknown(
+          data['scale_factor']!,
+          _scaleFactorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('hydration_percent')) {
+      context.handle(
+        _hydrationPercentMeta,
+        hydrationPercent.isAcceptableOrUnknown(
+          data['hydration_percent']!,
+          _hydrationPercentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('hydration_diagnostic')) {
+      context.handle(
+        _hydrationDiagnosticMeta,
+        hydrationDiagnostic.isAcceptableOrUnknown(
+          data['hydration_diagnostic']!,
+          _hydrationDiagnosticMeta,
+        ),
+      );
+    }
+    if (data.containsKey('baked_mass_grams')) {
+      context.handle(
+        _bakedMassGramsMeta,
+        bakedMassGrams.isAcceptableOrUnknown(
+          data['baked_mass_grams']!,
+          _bakedMassGramsMeta,
         ),
       );
     }
@@ -1739,6 +1866,30 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, RecipeRow> {
         DriftSqlType.string,
         data['${effectivePrefix}portioning_config'],
       ),
+      summaryRows: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary_rows'],
+      ),
+      summaryMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary_mode'],
+      ),
+      scaleFactor: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}scale_factor'],
+      )!,
+      hydrationPercent: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}hydration_percent'],
+      ),
+      hydrationDiagnostic: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}hydration_diagnostic'],
+      ),
+      bakedMassGrams: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}baked_mass_grams'],
+      ),
       totalMassGrams: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}total_mass_grams'],
@@ -1803,6 +1954,12 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
   final String? prefermentData;
   final String yieldConfig;
   final String? portioningConfig;
+  final String? summaryRows;
+  final String? summaryMode;
+  final double scaleFactor;
+  final double? hydrationPercent;
+  final String? hydrationDiagnostic;
+  final double? bakedMassGrams;
   final double totalMassGrams;
   final double? latitude;
   final double? longitude;
@@ -1825,6 +1982,12 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     this.prefermentData,
     required this.yieldConfig,
     this.portioningConfig,
+    this.summaryRows,
+    this.summaryMode,
+    required this.scaleFactor,
+    this.hydrationPercent,
+    this.hydrationDiagnostic,
+    this.bakedMassGrams,
     required this.totalMassGrams,
     this.latitude,
     this.longitude,
@@ -1859,6 +2022,22 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     map['yield_config'] = Variable<String>(yieldConfig);
     if (!nullToAbsent || portioningConfig != null) {
       map['portioning_config'] = Variable<String>(portioningConfig);
+    }
+    if (!nullToAbsent || summaryRows != null) {
+      map['summary_rows'] = Variable<String>(summaryRows);
+    }
+    if (!nullToAbsent || summaryMode != null) {
+      map['summary_mode'] = Variable<String>(summaryMode);
+    }
+    map['scale_factor'] = Variable<double>(scaleFactor);
+    if (!nullToAbsent || hydrationPercent != null) {
+      map['hydration_percent'] = Variable<double>(hydrationPercent);
+    }
+    if (!nullToAbsent || hydrationDiagnostic != null) {
+      map['hydration_diagnostic'] = Variable<String>(hydrationDiagnostic);
+    }
+    if (!nullToAbsent || bakedMassGrams != null) {
+      map['baked_mass_grams'] = Variable<double>(bakedMassGrams);
     }
     map['total_mass_grams'] = Variable<double>(totalMassGrams);
     if (!nullToAbsent || latitude != null) {
@@ -1912,6 +2091,22 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
       portioningConfig: portioningConfig == null && nullToAbsent
           ? const Value.absent()
           : Value(portioningConfig),
+      summaryRows: summaryRows == null && nullToAbsent
+          ? const Value.absent()
+          : Value(summaryRows),
+      summaryMode: summaryMode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(summaryMode),
+      scaleFactor: Value(scaleFactor),
+      hydrationPercent: hydrationPercent == null && nullToAbsent
+          ? const Value.absent()
+          : Value(hydrationPercent),
+      hydrationDiagnostic: hydrationDiagnostic == null && nullToAbsent
+          ? const Value.absent()
+          : Value(hydrationDiagnostic),
+      bakedMassGrams: bakedMassGrams == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bakedMassGrams),
       totalMassGrams: Value(totalMassGrams),
       latitude: latitude == null && nullToAbsent
           ? const Value.absent()
@@ -1956,6 +2151,14 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
       prefermentData: serializer.fromJson<String?>(json['prefermentData']),
       yieldConfig: serializer.fromJson<String>(json['yieldConfig']),
       portioningConfig: serializer.fromJson<String?>(json['portioningConfig']),
+      summaryRows: serializer.fromJson<String?>(json['summaryRows']),
+      summaryMode: serializer.fromJson<String?>(json['summaryMode']),
+      scaleFactor: serializer.fromJson<double>(json['scaleFactor']),
+      hydrationPercent: serializer.fromJson<double?>(json['hydrationPercent']),
+      hydrationDiagnostic: serializer.fromJson<String?>(
+        json['hydrationDiagnostic'],
+      ),
+      bakedMassGrams: serializer.fromJson<double?>(json['bakedMassGrams']),
       totalMassGrams: serializer.fromJson<double>(json['totalMassGrams']),
       latitude: serializer.fromJson<double?>(json['latitude']),
       longitude: serializer.fromJson<double?>(json['longitude']),
@@ -1985,6 +2188,12 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
       'prefermentData': serializer.toJson<String?>(prefermentData),
       'yieldConfig': serializer.toJson<String>(yieldConfig),
       'portioningConfig': serializer.toJson<String?>(portioningConfig),
+      'summaryRows': serializer.toJson<String?>(summaryRows),
+      'summaryMode': serializer.toJson<String?>(summaryMode),
+      'scaleFactor': serializer.toJson<double>(scaleFactor),
+      'hydrationPercent': serializer.toJson<double?>(hydrationPercent),
+      'hydrationDiagnostic': serializer.toJson<String?>(hydrationDiagnostic),
+      'bakedMassGrams': serializer.toJson<double?>(bakedMassGrams),
       'totalMassGrams': serializer.toJson<double>(totalMassGrams),
       'latitude': serializer.toJson<double?>(latitude),
       'longitude': serializer.toJson<double?>(longitude),
@@ -2012,6 +2221,12 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     Value<String?> prefermentData = const Value.absent(),
     String? yieldConfig,
     Value<String?> portioningConfig = const Value.absent(),
+    Value<String?> summaryRows = const Value.absent(),
+    Value<String?> summaryMode = const Value.absent(),
+    double? scaleFactor,
+    Value<double?> hydrationPercent = const Value.absent(),
+    Value<String?> hydrationDiagnostic = const Value.absent(),
+    Value<double?> bakedMassGrams = const Value.absent(),
     double? totalMassGrams,
     Value<double?> latitude = const Value.absent(),
     Value<double?> longitude = const Value.absent(),
@@ -2038,6 +2253,18 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     portioningConfig: portioningConfig.present
         ? portioningConfig.value
         : this.portioningConfig,
+    summaryRows: summaryRows.present ? summaryRows.value : this.summaryRows,
+    summaryMode: summaryMode.present ? summaryMode.value : this.summaryMode,
+    scaleFactor: scaleFactor ?? this.scaleFactor,
+    hydrationPercent: hydrationPercent.present
+        ? hydrationPercent.value
+        : this.hydrationPercent,
+    hydrationDiagnostic: hydrationDiagnostic.present
+        ? hydrationDiagnostic.value
+        : this.hydrationDiagnostic,
+    bakedMassGrams: bakedMassGrams.present
+        ? bakedMassGrams.value
+        : this.bakedMassGrams,
     totalMassGrams: totalMassGrams ?? this.totalMassGrams,
     latitude: latitude.present ? latitude.value : this.latitude,
     longitude: longitude.present ? longitude.value : this.longitude,
@@ -2078,6 +2305,24 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
       portioningConfig: data.portioningConfig.present
           ? data.portioningConfig.value
           : this.portioningConfig,
+      summaryRows: data.summaryRows.present
+          ? data.summaryRows.value
+          : this.summaryRows,
+      summaryMode: data.summaryMode.present
+          ? data.summaryMode.value
+          : this.summaryMode,
+      scaleFactor: data.scaleFactor.present
+          ? data.scaleFactor.value
+          : this.scaleFactor,
+      hydrationPercent: data.hydrationPercent.present
+          ? data.hydrationPercent.value
+          : this.hydrationPercent,
+      hydrationDiagnostic: data.hydrationDiagnostic.present
+          ? data.hydrationDiagnostic.value
+          : this.hydrationDiagnostic,
+      bakedMassGrams: data.bakedMassGrams.present
+          ? data.bakedMassGrams.value
+          : this.bakedMassGrams,
       totalMassGrams: data.totalMassGrams.present
           ? data.totalMassGrams.value
           : this.totalMassGrams,
@@ -2117,6 +2362,12 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
           ..write('prefermentData: $prefermentData, ')
           ..write('yieldConfig: $yieldConfig, ')
           ..write('portioningConfig: $portioningConfig, ')
+          ..write('summaryRows: $summaryRows, ')
+          ..write('summaryMode: $summaryMode, ')
+          ..write('scaleFactor: $scaleFactor, ')
+          ..write('hydrationPercent: $hydrationPercent, ')
+          ..write('hydrationDiagnostic: $hydrationDiagnostic, ')
+          ..write('bakedMassGrams: $bakedMassGrams, ')
           ..write('totalMassGrams: $totalMassGrams, ')
           ..write('latitude: $latitude, ')
           ..write('longitude: $longitude, ')
@@ -2144,6 +2395,12 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
     prefermentData,
     yieldConfig,
     portioningConfig,
+    summaryRows,
+    summaryMode,
+    scaleFactor,
+    hydrationPercent,
+    hydrationDiagnostic,
+    bakedMassGrams,
     totalMassGrams,
     latitude,
     longitude,
@@ -2170,6 +2427,12 @@ class RecipeRow extends DataClass implements Insertable<RecipeRow> {
           other.prefermentData == this.prefermentData &&
           other.yieldConfig == this.yieldConfig &&
           other.portioningConfig == this.portioningConfig &&
+          other.summaryRows == this.summaryRows &&
+          other.summaryMode == this.summaryMode &&
+          other.scaleFactor == this.scaleFactor &&
+          other.hydrationPercent == this.hydrationPercent &&
+          other.hydrationDiagnostic == this.hydrationDiagnostic &&
+          other.bakedMassGrams == this.bakedMassGrams &&
           other.totalMassGrams == this.totalMassGrams &&
           other.latitude == this.latitude &&
           other.longitude == this.longitude &&
@@ -2194,6 +2457,12 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
   final Value<String?> prefermentData;
   final Value<String> yieldConfig;
   final Value<String?> portioningConfig;
+  final Value<String?> summaryRows;
+  final Value<String?> summaryMode;
+  final Value<double> scaleFactor;
+  final Value<double?> hydrationPercent;
+  final Value<String?> hydrationDiagnostic;
+  final Value<double?> bakedMassGrams;
   final Value<double> totalMassGrams;
   final Value<double?> latitude;
   final Value<double?> longitude;
@@ -2217,6 +2486,12 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     this.prefermentData = const Value.absent(),
     this.yieldConfig = const Value.absent(),
     this.portioningConfig = const Value.absent(),
+    this.summaryRows = const Value.absent(),
+    this.summaryMode = const Value.absent(),
+    this.scaleFactor = const Value.absent(),
+    this.hydrationPercent = const Value.absent(),
+    this.hydrationDiagnostic = const Value.absent(),
+    this.bakedMassGrams = const Value.absent(),
     this.totalMassGrams = const Value.absent(),
     this.latitude = const Value.absent(),
     this.longitude = const Value.absent(),
@@ -2241,6 +2516,12 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     this.prefermentData = const Value.absent(),
     required String yieldConfig,
     this.portioningConfig = const Value.absent(),
+    this.summaryRows = const Value.absent(),
+    this.summaryMode = const Value.absent(),
+    this.scaleFactor = const Value.absent(),
+    this.hydrationPercent = const Value.absent(),
+    this.hydrationDiagnostic = const Value.absent(),
+    this.bakedMassGrams = const Value.absent(),
     required double totalMassGrams,
     this.latitude = const Value.absent(),
     this.longitude = const Value.absent(),
@@ -2273,6 +2554,12 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     Expression<String>? prefermentData,
     Expression<String>? yieldConfig,
     Expression<String>? portioningConfig,
+    Expression<String>? summaryRows,
+    Expression<String>? summaryMode,
+    Expression<double>? scaleFactor,
+    Expression<double>? hydrationPercent,
+    Expression<String>? hydrationDiagnostic,
+    Expression<double>? bakedMassGrams,
     Expression<double>? totalMassGrams,
     Expression<double>? latitude,
     Expression<double>? longitude,
@@ -2297,6 +2584,13 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
       if (prefermentData != null) 'preferment_data': prefermentData,
       if (yieldConfig != null) 'yield_config': yieldConfig,
       if (portioningConfig != null) 'portioning_config': portioningConfig,
+      if (summaryRows != null) 'summary_rows': summaryRows,
+      if (summaryMode != null) 'summary_mode': summaryMode,
+      if (scaleFactor != null) 'scale_factor': scaleFactor,
+      if (hydrationPercent != null) 'hydration_percent': hydrationPercent,
+      if (hydrationDiagnostic != null)
+        'hydration_diagnostic': hydrationDiagnostic,
+      if (bakedMassGrams != null) 'baked_mass_grams': bakedMassGrams,
       if (totalMassGrams != null) 'total_mass_grams': totalMassGrams,
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
@@ -2324,6 +2618,12 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     Value<String?>? prefermentData,
     Value<String>? yieldConfig,
     Value<String?>? portioningConfig,
+    Value<String?>? summaryRows,
+    Value<String?>? summaryMode,
+    Value<double>? scaleFactor,
+    Value<double?>? hydrationPercent,
+    Value<String?>? hydrationDiagnostic,
+    Value<double?>? bakedMassGrams,
     Value<double>? totalMassGrams,
     Value<double?>? latitude,
     Value<double?>? longitude,
@@ -2348,6 +2648,12 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
       prefermentData: prefermentData ?? this.prefermentData,
       yieldConfig: yieldConfig ?? this.yieldConfig,
       portioningConfig: portioningConfig ?? this.portioningConfig,
+      summaryRows: summaryRows ?? this.summaryRows,
+      summaryMode: summaryMode ?? this.summaryMode,
+      scaleFactor: scaleFactor ?? this.scaleFactor,
+      hydrationPercent: hydrationPercent ?? this.hydrationPercent,
+      hydrationDiagnostic: hydrationDiagnostic ?? this.hydrationDiagnostic,
+      bakedMassGrams: bakedMassGrams ?? this.bakedMassGrams,
       totalMassGrams: totalMassGrams ?? this.totalMassGrams,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
@@ -2396,6 +2702,24 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
     }
     if (portioningConfig.present) {
       map['portioning_config'] = Variable<String>(portioningConfig.value);
+    }
+    if (summaryRows.present) {
+      map['summary_rows'] = Variable<String>(summaryRows.value);
+    }
+    if (summaryMode.present) {
+      map['summary_mode'] = Variable<String>(summaryMode.value);
+    }
+    if (scaleFactor.present) {
+      map['scale_factor'] = Variable<double>(scaleFactor.value);
+    }
+    if (hydrationPercent.present) {
+      map['hydration_percent'] = Variable<double>(hydrationPercent.value);
+    }
+    if (hydrationDiagnostic.present) {
+      map['hydration_diagnostic'] = Variable<String>(hydrationDiagnostic.value);
+    }
+    if (bakedMassGrams.present) {
+      map['baked_mass_grams'] = Variable<double>(bakedMassGrams.value);
     }
     if (totalMassGrams.present) {
       map['total_mass_grams'] = Variable<double>(totalMassGrams.value);
@@ -2451,6 +2775,12 @@ class RecipesCompanion extends UpdateCompanion<RecipeRow> {
           ..write('prefermentData: $prefermentData, ')
           ..write('yieldConfig: $yieldConfig, ')
           ..write('portioningConfig: $portioningConfig, ')
+          ..write('summaryRows: $summaryRows, ')
+          ..write('summaryMode: $summaryMode, ')
+          ..write('scaleFactor: $scaleFactor, ')
+          ..write('hydrationPercent: $hydrationPercent, ')
+          ..write('hydrationDiagnostic: $hydrationDiagnostic, ')
+          ..write('bakedMassGrams: $bakedMassGrams, ')
           ..write('totalMassGrams: $totalMassGrams, ')
           ..write('latitude: $latitude, ')
           ..write('longitude: $longitude, ')
@@ -3889,6 +4219,12 @@ typedef $$RecipesTableCreateCompanionBuilder = RecipesCompanion Function({
   Value<String?> prefermentData,
   required String yieldConfig,
   Value<String?> portioningConfig,
+  Value<String?> summaryRows,
+  Value<String?> summaryMode,
+  Value<double> scaleFactor,
+  Value<double?> hydrationPercent,
+  Value<String?> hydrationDiagnostic,
+  Value<double?> bakedMassGrams,
   required double totalMassGrams,
   Value<double?> latitude,
   Value<double?> longitude,
@@ -3913,6 +4249,12 @@ typedef $$RecipesTableUpdateCompanionBuilder = RecipesCompanion Function({
   Value<String?> prefermentData,
   Value<String> yieldConfig,
   Value<String?> portioningConfig,
+  Value<String?> summaryRows,
+  Value<String?> summaryMode,
+  Value<double> scaleFactor,
+  Value<double?> hydrationPercent,
+  Value<String?> hydrationDiagnostic,
+  Value<double?> bakedMassGrams,
   Value<double> totalMassGrams,
   Value<double?> latitude,
   Value<double?> longitude,
@@ -3983,6 +4325,36 @@ class $$RecipesTableFilterComposer
 
   ColumnFilters<String> get portioningConfig => $composableBuilder(
     column: $table.portioningConfig,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get summaryRows => $composableBuilder(
+    column: $table.summaryRows,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get summaryMode => $composableBuilder(
+    column: $table.summaryMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get scaleFactor => $composableBuilder(
+    column: $table.scaleFactor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get hydrationPercent => $composableBuilder(
+    column: $table.hydrationPercent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get hydrationDiagnostic => $composableBuilder(
+    column: $table.hydrationDiagnostic,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get bakedMassGrams => $composableBuilder(
+    column: $table.bakedMassGrams,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4101,6 +4473,36 @@ class $$RecipesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get summaryRows => $composableBuilder(
+    column: $table.summaryRows,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get summaryMode => $composableBuilder(
+    column: $table.summaryMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get scaleFactor => $composableBuilder(
+    column: $table.scaleFactor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get hydrationPercent => $composableBuilder(
+    column: $table.hydrationPercent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get hydrationDiagnostic => $composableBuilder(
+    column: $table.hydrationDiagnostic,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get bakedMassGrams => $composableBuilder(
+    column: $table.bakedMassGrams,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get totalMassGrams => $composableBuilder(
     column: $table.totalMassGrams,
     builder: (column) => ColumnOrderings(column),
@@ -4206,6 +4608,36 @@ class $$RecipesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get summaryRows => $composableBuilder(
+    column: $table.summaryRows,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get summaryMode => $composableBuilder(
+    column: $table.summaryMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get scaleFactor => $composableBuilder(
+    column: $table.scaleFactor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get hydrationPercent => $composableBuilder(
+    column: $table.hydrationPercent,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get hydrationDiagnostic => $composableBuilder(
+    column: $table.hydrationDiagnostic,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get bakedMassGrams => $composableBuilder(
+    column: $table.bakedMassGrams,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get totalMassGrams => $composableBuilder(
     column: $table.totalMassGrams,
     builder: (column) => column,
@@ -4290,6 +4722,12 @@ class $$RecipesTableTableManager
                 Value<String?> prefermentData = const Value.absent(),
                 Value<String> yieldConfig = const Value.absent(),
                 Value<String?> portioningConfig = const Value.absent(),
+                Value<String?> summaryRows = const Value.absent(),
+                Value<String?> summaryMode = const Value.absent(),
+                Value<double> scaleFactor = const Value.absent(),
+                Value<double?> hydrationPercent = const Value.absent(),
+                Value<String?> hydrationDiagnostic = const Value.absent(),
+                Value<double?> bakedMassGrams = const Value.absent(),
                 Value<double> totalMassGrams = const Value.absent(),
                 Value<double?> latitude = const Value.absent(),
                 Value<double?> longitude = const Value.absent(),
@@ -4313,6 +4751,12 @@ class $$RecipesTableTableManager
                 prefermentData: prefermentData,
                 yieldConfig: yieldConfig,
                 portioningConfig: portioningConfig,
+                summaryRows: summaryRows,
+                summaryMode: summaryMode,
+                scaleFactor: scaleFactor,
+                hydrationPercent: hydrationPercent,
+                hydrationDiagnostic: hydrationDiagnostic,
+                bakedMassGrams: bakedMassGrams,
                 totalMassGrams: totalMassGrams,
                 latitude: latitude,
                 longitude: longitude,
@@ -4338,6 +4782,12 @@ class $$RecipesTableTableManager
                 Value<String?> prefermentData = const Value.absent(),
                 required String yieldConfig,
                 Value<String?> portioningConfig = const Value.absent(),
+                Value<String?> summaryRows = const Value.absent(),
+                Value<String?> summaryMode = const Value.absent(),
+                Value<double> scaleFactor = const Value.absent(),
+                Value<double?> hydrationPercent = const Value.absent(),
+                Value<String?> hydrationDiagnostic = const Value.absent(),
+                Value<double?> bakedMassGrams = const Value.absent(),
                 required double totalMassGrams,
                 Value<double?> latitude = const Value.absent(),
                 Value<double?> longitude = const Value.absent(),
@@ -4361,6 +4811,12 @@ class $$RecipesTableTableManager
                 prefermentData: prefermentData,
                 yieldConfig: yieldConfig,
                 portioningConfig: portioningConfig,
+                summaryRows: summaryRows,
+                summaryMode: summaryMode,
+                scaleFactor: scaleFactor,
+                hydrationPercent: hydrationPercent,
+                hydrationDiagnostic: hydrationDiagnostic,
+                bakedMassGrams: bakedMassGrams,
                 totalMassGrams: totalMassGrams,
                 latitude: latitude,
                 longitude: longitude,

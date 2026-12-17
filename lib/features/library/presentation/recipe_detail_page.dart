@@ -13,6 +13,7 @@ import '../../../core/database/sync_status.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../calculator/domain/calculator_engine.dart';
+import '../../calculator/presentation/recipe_summary_table.dart';
 import '../../account/domain/user_profile.dart';
 import '../domain/recipe.dart';
 
@@ -49,7 +50,9 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
   static const _engine = CalculatorEngine();
 
   final _portionController = TextEditingController();
+  final _scaleTargetController = TextEditingController();
   _PortionMode _portionMode = _PortionMode.byWeight;
+  double _scaleFactor = 1;
   String? _initializedRecipeId;
   String? _portionError;
   bool _savingPortioning = false;
@@ -57,6 +60,7 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
   @override
   void dispose() {
     _portionController.dispose();
+    _scaleTargetController.dispose();
     super.dispose();
   }
 
@@ -77,6 +81,8 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
           ? config.targetValue * gramsPerUnit
           : config.targetValue,
     );
+    _scaleFactor = recipe.scaleFactor;
+    _scaleTargetController.clear();
     _initializedRecipeId = recipe.id;
   }
 
@@ -118,7 +124,27 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
     }
   }
 
-  Recipe _updatedRecipe(Recipe recipe, {YieldConfig? portioningConfig}) =>
+  Future<void> _saveScaleFactor(Recipe recipe) async {
+    if (!_scaleFactor.isFinite || _scaleFactor <= 0) {
+      _showMessage('El factor de escalado debe ser mayor que cero.');
+      return;
+    }
+    try {
+      await ref
+          .read(appDatabaseProvider)
+          .saveRecipe(_updatedRecipe(recipe, scaleFactor: _scaleFactor));
+      ref.read(requestSynchronizationProvider)();
+      if (mounted) _showMessage('Escalado guardado.');
+    } on Exception catch (error) {
+      _showMessage('No se pudo guardar el escalado: $error');
+    }
+  }
+
+  Recipe _updatedRecipe(
+    Recipe recipe, {
+    YieldConfig? portioningConfig,
+    double? scaleFactor,
+  }) =>
       Recipe(
         id: recipe.id,
         userId: recipe.userId,
@@ -130,6 +156,12 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
         prefermentData: recipe.prefermentData,
         yieldConfig: recipe.yieldConfig,
         portioningConfig: portioningConfig ?? recipe.portioningConfig,
+        summaryRows: recipe.summaryRows,
+        summaryMode: recipe.summaryMode,
+        scaleFactor: scaleFactor ?? recipe.scaleFactor,
+        hydrationPercent: recipe.hydrationPercent,
+        hydrationDiagnostic: recipe.hydrationDiagnostic,
+        bakedMassGrams: recipe.bakedMassGrams,
         totalMassGrams: recipe.totalMassGrams,
         latitude: recipe.latitude,
         longitude: recipe.longitude,
@@ -408,6 +440,28 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
     final baseFlourGrams = recipe.ingredientsList
         .where((ingredient) => _engine.detectsBaseFlourName(ingredient.name))
         .fold<double>(0, (total, ingredient) => total + ingredient.grams);
+    final scaledTotalMass = _engine.scaleMass(
+      recipe.totalMassGrams,
+      _scaleFactor,
+    );
+    final summaryRows =
+        recipe.summaryRows ??
+        (baseFlourGrams > 0
+            ? recipe.ingredientsList
+                  .map(
+                    (ingredient) => RecipeSummaryRow(
+                      ingredientName: ingredient.name,
+                      bakerPercent: ingredient.grams / baseFlourGrams * 100,
+                      baseGrams: ingredient.grams,
+                      originalAmount: ingredient.originalAmount,
+                      originalUnit: ingredient.originalUnit,
+                    ),
+                  )
+                  .toList(growable: false)
+            : null);
+    final scaledSummaryRows = summaryRows
+        ?.map((row) => row.scaled(_scaleFactor))
+        .toList(growable: false);
     final value = _portionValue(recipe);
     final validUnitCount =
         value != null &&
@@ -417,17 +471,17 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
         ? null
         : _portionMode == _PortionMode.byUnit
         ? value.toInt()
-        : (recipe.totalMassGrams / value).floor();
+        : (scaledTotalMass / value).floor();
     final perPiece = value == null
         ? null
         : _portionMode == _PortionMode.byUnit
-        ? recipe.totalMassGrams / value
+        ? scaledTotalMass / value
         : value;
     final remainder = value == null
         ? null
         : _portionMode == _PortionMode.byUnit
         ? 0.0
-        : recipe.totalMassGrams - pieceCount! * value;
+        : scaledTotalMass - pieceCount! * value;
 
     final colors = AppTheme.colorsOf(context);
     final textTheme = Theme.of(context).textTheme;
@@ -497,7 +551,7 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text('Ingredientes', style: textTheme.titleLarge),
-                if (baseFlourGrams == 0)
+                if (scaledSummaryRows == null)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
@@ -506,25 +560,34 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
                     ),
                   ),
                 const SizedBox(height: 8),
-                for (final ingredient in recipe.ingredientsList)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(ingredient.name, style: textTheme.titleSmall),
-                    subtitle:
-                        ingredient.originalAmount != null &&
-                            ingredient.originalUnit != null
-                        ? Text(
-                            'Ingresado: ${_format(ingredient.originalAmount!)} '
-                            '${ingredient.originalUnit}',
-                            style: textTheme.bodySmall,
-                          )
-                        : null,
-                    trailing: Text(
-                      '${ingredient.grams.toStringAsFixed(1)} g'
-                      '${baseFlourGrams > 0 ? ' · ${((ingredient.grams / baseFlourGrams) * 100).toStringAsFixed(1)}%' : ''}',
-                      style: AppTheme.tabularNumber(textTheme.labelLarge),
+                if (scaledSummaryRows case final rows?)
+                  RecipeSummaryTable(
+                    rows: rows,
+                    existingRecipe:
+                        recipe.summaryMode == RecipeSummaryMode.existing ||
+                        (recipe.summaryMode == null &&
+                            recipe.mode == RecipeMode.existingRecipe),
+                  )
+                else
+                  for (final ingredient in recipe.ingredientsList)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(ingredient.name, style: textTheme.titleSmall),
+                      subtitle:
+                          ingredient.originalAmount != null &&
+                              ingredient.originalUnit != null
+                          ? Text(
+                              'Ingresado: ${_format(_engine.scaleMass(ingredient.originalAmount!, _scaleFactor))} '
+                              '${ingredient.originalUnit}',
+                              style: textTheme.bodySmall,
+                            )
+                          : null,
+                      trailing: Text(
+                        '${_engine.scaleMass(ingredient.grams, _scaleFactor).toStringAsFixed(1)} g'
+                        '${baseFlourGrams > 0 ? ' · ${((ingredient.grams / baseFlourGrams) * 100).toStringAsFixed(1)}%' : ''}',
+                        style: AppTheme.tabularNumber(textTheme.labelLarge),
+                      ),
                     ),
-                  ),
                 if (recipe.prefermentData case final preferment?) ...[
                   const Divider(),
                   Text(
@@ -543,7 +606,7 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(ingredient.name),
                       trailing: Text(
-                        '${ingredient.grams.toStringAsFixed(1)} g',
+                        '${_engine.scaleMass(ingredient.grams, _scaleFactor).toStringAsFixed(1)} g',
                         style: AppTheme.tabularNumber(textTheme.bodyMedium),
                       ),
                     ),
@@ -554,7 +617,7 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
                   children: [
                     Text('Masa total', style: textTheme.titleMedium),
                     Text(
-                      '${recipe.totalMassGrams.toStringAsFixed(1)} g',
+                      '${scaledTotalMass.toStringAsFixed(1)} g',
                       style: AppTheme.tabularNumber(textTheme.titleLarge),
                     ),
                   ],
@@ -563,6 +626,10 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
             ),
           ),
         ),
+        const SizedBox(height: 20),
+        _buildRecipeScalePanel(recipe, baseFlourGrams),
+        const SizedBox(height: 20),
+        _buildHydrationAndBakedPanel(recipe),
         const SizedBox(height: 20),
         _buildPortioningPanel(
           recipe,
@@ -577,6 +644,126 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
               : null,
         ),
       ],
+    );
+  }
+
+  Widget _buildRecipeScalePanel(Recipe recipe, double baseFlourGrams) {
+    final scaledFlour = _engine.scaleMass(baseFlourGrams, _scaleFactor);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Escalar lote', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(
+              'Mostrando lote ×${_format(_scaleFactor)} '
+              '(${baseFlourGrams.toStringAsFixed(1)} g → '
+              '${scaledFlour.toStringAsFixed(1)} g de harina)',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final factor in [0.5, 1.0, 2.0, 3.0])
+                  ChoiceChip(
+                    label: Text(
+                      factor == 1 ? '×1 (Base)' : '×${_format(factor)}',
+                    ),
+                    selected:
+                        _scaleFactor == factor &&
+                        _scaleTargetController.text.isEmpty,
+                    onSelected: (_) {
+                      setState(() {
+                        _scaleFactor = factor;
+                        _scaleTargetController.clear();
+                      });
+                      _saveScaleFactor(recipe);
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _scaleTargetController,
+              decoration: const InputDecoration(
+                labelText: 'Harina total deseada (g)',
+              ),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onChanged: (raw) {
+                final target = double.tryParse(
+                  raw.trim().replaceAll(',', '.'),
+                );
+                if (target == null ||
+                    !target.isFinite ||
+                    target <= 0 ||
+                    baseFlourGrams <= 0) {
+                  return;
+                }
+                setState(() => _scaleFactor = target / baseFlourGrams);
+              },
+              onSubmitted: (_) => _saveScaleFactor(recipe),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: () => _saveScaleFactor(recipe),
+              child: const Text('Guardar escalado'),
+            ),
+            Text(
+              'La receta base ×1 se conserva; el escalado se guarda aparte.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHydrationAndBakedPanel(Recipe recipe) {
+    final hydration = recipe.hydrationPercent;
+    final diagnostic = recipe.hydrationDiagnostic;
+    final baseBakedMass =
+        recipe.bakedMassGrams ?? recipe.totalMassGrams * 0.86;
+    final scaledBakedMass = _engine.scaleMass(baseBakedMass, _scaleFactor);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Diagnóstico de hidratación',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              hydration == null
+                  ? 'No disponible para esta receta guardada.'
+                  : '${hydration.toStringAsFixed(1)}% · '
+                        '${diagnostic?.label ?? 'Diagnóstico no disponible'}',
+              style: AppTheme.tabularNumber(
+                Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+            const Divider(),
+            Text(
+              'Rendimiento tras horneado (merma 14%)',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${scaledBakedMass.toStringAsFixed(1)} g',
+              style: AppTheme.tabularNumber(
+                Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -629,7 +816,7 @@ class _RecipeDetailPageState extends ConsumerState<RecipeDetailPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Porcionado / Rendimiento',
+            'Porcionar masa',
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 12),

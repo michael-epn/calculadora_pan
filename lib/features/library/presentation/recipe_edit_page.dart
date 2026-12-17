@@ -172,6 +172,16 @@ class _RecipeEditPageState extends ConsumerState<RecipeEditPage> {
         prefermentData: original.prefermentData,
         yieldConfig: original.yieldConfig,
         portioningConfig: original.portioningConfig,
+        summaryRows: null,
+        summaryMode: original.summaryMode,
+        scaleFactor: original.scaleFactor,
+        hydrationPercent: null,
+        hydrationDiagnostic: null,
+        bakedMassGrams: ingredients.fold<double>(
+              0,
+              (total, ingredient) => total + ingredient.grams,
+            ) *
+            0.86,
         totalMassGrams: ingredients.fold<double>(
           0,
           (total, ingredient) => total + ingredient.grams,

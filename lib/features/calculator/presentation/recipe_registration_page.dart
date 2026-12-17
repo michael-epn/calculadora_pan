@@ -15,6 +15,7 @@ import '../../library/domain/recipe.dart';
 import '../data/recipe_location_service.dart';
 import '../data/recipe_photo_compressor.dart';
 import '../domain/calculation_cache_item.dart';
+import '../domain/calculator_engine.dart';
 
 class RecipeRegistrationPage extends ConsumerStatefulWidget {
   const RecipeRegistrationPage({required this.calculationId, super.key});
@@ -148,6 +149,26 @@ class _RecipeRegistrationPageState
           targetValue: (yieldData['value']! as num).toDouble(),
           unit: yieldData['unit']! as String,
         ),
+        summaryRows: (result['summaryRows'] as List<Object?>?)
+            ?.map(
+              (row) => RecipeSummaryRow.fromJson(
+                Map<String, Object?>.from(row! as Map),
+              ),
+            )
+            .toList(growable: false),
+        summaryMode: result['summaryMode'] == null
+            ? null
+            : RecipeSummaryMode.values.byName(
+                result['summaryMode']! as String,
+              ),
+        scaleFactor: (result['scaleFactor'] as num?)?.toDouble() ?? 1,
+        hydrationPercent: (result['hydrationPercent'] as num?)?.toDouble(),
+        hydrationDiagnostic: result['hydrationDiagnostic'] == null
+            ? null
+            : HydrationDiagnostic.values.byName(
+                result['hydrationDiagnostic']! as String,
+              ),
+        bakedMassGrams: (result['bakedMassGrams'] as num?)?.toDouble(),
         totalMassGrams: (result['totalMassGrams']! as num).toDouble(),
         latitude: _location?.latitude,
         longitude: _location?.longitude,

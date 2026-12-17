@@ -194,6 +194,21 @@ class BreadCreationResult {
 
   double get totalFatGrams =>
       fatGrams.values.fold(0, (total, grams) => total + grams);
+
+  double get hydrationPercent =>
+      (mainWaterGrams +
+          milkGrams +
+          eggsGrams +
+          (preFerment?.waterGrams ?? 0)) /
+      (mainFlourGrams +
+          secondaryFlourGrams +
+          (preFerment?.flourGrams ?? 0)) *
+      100;
+
+  HydrationDiagnostic get hydrationDiagnostic =>
+      HydrationDiagnostic.fromPercent(hydrationPercent);
+
+  double get bakedMassGrams => totalDoughGrams * 0.86;
 }
 
 enum MeasurementUnit {
@@ -208,21 +223,96 @@ enum MeasurementUnit {
   tablespoon,
   teaspoon,
   unit,
+
+  ;
+
+  String get symbol => switch (this) {
+    MeasurementUnit.milligram => 'mg',
+    MeasurementUnit.gram => 'g',
+    MeasurementUnit.kilogram => 'kg',
+    MeasurementUnit.milliliter => 'ml',
+    MeasurementUnit.liter => 'l',
+    MeasurementUnit.ounce => 'oz',
+    MeasurementUnit.pound => 'lb',
+    MeasurementUnit.cup => 'taza',
+    MeasurementUnit.tablespoon => 'cda',
+    MeasurementUnit.teaspoon => 'cdta',
+    MeasurementUnit.unit => 'unidad',
+  };
 }
 
 enum VolumeIngredientCategory { flour, liquid, fat, salt, sugar, yeast, other }
 
 enum OutputMassUnit { gram, kilogram, pound, ounce }
 
-enum HydrationClassification {
-  firm('Masa firme (bagels, pretzels, pan de molde compacto)'),
-  dailyBread('Pan diario (miga equilibrada)'),
-  openCrumb('Miga abierta / artesanal'),
-  highHydration('Alta hidratación (ciabatta, focaccia)');
+enum HydrationDiagnostic {
+  firm('Masa firme'),
+  dailyBread('Pan diario'),
+  openCrumb('Miga abierta/artesanal'),
+  highHydration('Alta hidratación');
 
-  const HydrationClassification(this.label);
+  const HydrationDiagnostic(this.label);
 
   final String label;
+
+  static HydrationDiagnostic fromPercent(double hydrationPercent) {
+    const roundingTolerance = 1e-10;
+    if (hydrationPercent < 58 - roundingTolerance) {
+      return HydrationDiagnostic.firm;
+    }
+    if (hydrationPercent <= 68 + roundingTolerance) {
+      return HydrationDiagnostic.dailyBread;
+    }
+    if (hydrationPercent <= 78 + roundingTolerance) {
+      return HydrationDiagnostic.openCrumb;
+    }
+    return HydrationDiagnostic.highHydration;
+  }
+}
+
+typedef HydrationClassification = HydrationDiagnostic;
+
+class RecipeSummaryRow {
+  const RecipeSummaryRow({
+    required this.ingredientName,
+    required this.bakerPercent,
+    required this.baseGrams,
+    this.originalAmount,
+    this.originalUnit,
+  });
+
+  final String ingredientName;
+  final double bakerPercent;
+  final double baseGrams;
+  final double? originalAmount;
+  final String? originalUnit;
+
+  RecipeSummaryRow scaled(double scaleFactor) => RecipeSummaryRow(
+    ingredientName: ingredientName,
+    bakerPercent: bakerPercent,
+    baseGrams: _scaleMass(baseGrams, scaleFactor),
+    originalAmount: originalAmount == null
+        ? null
+        : _scaleMass(originalAmount!, scaleFactor),
+    originalUnit: originalUnit,
+  );
+
+  Map<String, Object?> toJson() => {
+    'ingredientName': ingredientName,
+    'bakerPercent': bakerPercent,
+    'baseGrams': baseGrams,
+    'originalAmount': originalAmount,
+    'originalUnit': originalUnit,
+  };
+
+  factory RecipeSummaryRow.fromJson(Map<String, Object?> json) =>
+      RecipeSummaryRow(
+        ingredientName: json['ingredientName']! as String,
+        bakerPercent: (json['bakerPercent']! as num).toDouble(),
+        baseGrams: (json['baseGrams']! as num).toDouble(),
+        originalAmount: (json['originalAmount'] as num?)?.toDouble(),
+        originalUnit: json['originalUnit'] as String?,
+      );
 }
 
 class ExistingRecipeIngredientInput {
@@ -292,15 +382,10 @@ class ExistingRecipeResult {
 
   double get hydrationPercent => totalLiquidGrams / baseFlourGrams * 100;
 
-  HydrationClassification get hydrationClassification {
-    final hydrationRatio = totalLiquidGrams / baseFlourGrams;
-    if (hydrationRatio < 0.58) return HydrationClassification.firm;
-    if (hydrationRatio <= 0.68) return HydrationClassification.dailyBread;
-    if (hydrationRatio <= 0.78) return HydrationClassification.openCrumb;
-    return HydrationClassification.highHydration;
-  }
+  HydrationDiagnostic get hydrationClassification =>
+      HydrationDiagnostic.fromPercent(hydrationPercent);
 
-  double get bakedMassGrams => totalMassGrams * 0.86;
+  double get bakedMassGrams => _scaleMass(totalMassGrams, 0.86);
 
   double get bakedMassInOutputUnit => totalMassInOutputUnit * 0.86;
 
@@ -334,7 +419,7 @@ class ExistingRecipeResult {
       ingredients.map(
         (ingredient) => ExistingRecipeIngredientResult(
           name: ingredient.name,
-          originalAmount: ingredient.originalAmount,
+          originalAmount: _scaleMass(ingredient.originalAmount, scale),
           originalUnit: ingredient.originalUnit,
           weightGrams: ingredient.weightGrams * scale,
           isBaseFlour: ingredient.isBaseFlour,
@@ -361,7 +446,7 @@ class ExistingRecipeResult {
       baseFlourGrams: scaledBaseFlour,
       totalMassGrams: scaledTotalMass,
       outputUnit: outputUnit,
-      totalMassInOutputUnit: totalMassInOutputUnit * scale,
+      totalMassInOutputUnit: _scaleMass(totalMassInOutputUnit, scale),
       fallbackWarning: scaledFallbackWarning,
     );
   }
@@ -386,6 +471,73 @@ class CalculatorEngine {
   const CalculatorEngine();
 
   bool detectsBaseFlourName(String name) => _isLikelyBaseFlour(name);
+
+  double scaleMass(double mass, double scaleFactor) =>
+      _scaleMass(mass, scaleFactor);
+
+  List<RecipeSummaryRow> buildSummaryRows({
+    BreadCreationResult? creationResult,
+    ExistingRecipeResult? existingRecipeResult,
+  }) {
+    if ((creationResult == null) == (existingRecipeResult == null)) {
+      throw ArgumentError(
+        'Indica exactamente un resultado de creación o receta existente.',
+      );
+    }
+
+    if (existingRecipeResult case final result?) {
+      return List<RecipeSummaryRow>.unmodifiable(
+        result.ingredients.map(
+          (ingredient) => RecipeSummaryRow(
+            ingredientName: ingredient.name,
+            bakerPercent: ingredient.bakerPercent,
+            baseGrams: ingredient.weightGrams,
+            originalAmount: ingredient.originalAmount,
+            originalUnit: ingredient.originalUnit.symbol,
+          ),
+        ),
+      );
+    }
+
+    final result = creationResult!;
+    final flourBase =
+        result.mainFlourGrams +
+        result.secondaryFlourGrams +
+        (result.preFerment?.flourGrams ?? 0);
+    final rows = <RecipeSummaryRow>[];
+    void add(String name, double grams) {
+      if (grams <= 0) return;
+      rows.add(
+        RecipeSummaryRow(
+          ingredientName: name,
+          bakerPercent: grams / flourBase * 100,
+          baseGrams: grams,
+        ),
+      );
+    }
+
+    add(result.mainFlourName, result.mainFlourGrams);
+    add(result.secondaryFlourName, result.secondaryFlourGrams);
+    add('Agua', result.mainWaterGrams);
+    add('Sal', result.saltGrams);
+    add('Azúcar', result.sugarGrams);
+    for (final entry in result.fatGrams.entries) {
+      add(switch (entry.key) {
+        FatType.butter => 'Mantequilla',
+        FatType.margarine => 'Margarina',
+        FatType.shortening => 'Manteca vegetal',
+      }, entry.value);
+    }
+    add('Huevo', result.eggsGrams);
+    add('Leche', result.milkGrams);
+    add('Levadura del amasijo', result.doughYeastGrams);
+    if (result.preFerment case final preferment?) {
+      add('Harina del pre-fermento', preferment.flourGrams);
+      add('Agua del pre-fermento', preferment.waterGrams);
+      add('Levadura del pre-fermento', preferment.yeastGrams);
+    }
+    return List<RecipeSummaryRow>.unmodifiable(rows);
+  }
 
   BreadCreationResult calculateBreadCreation(BreadCreationInput input) {
     _requirePositiveFinite(input.mainFlourGrams, 'El total de harina');
@@ -805,6 +957,19 @@ Set<String> _normalizeLexicalText(String value) {
       .split(RegExp(r'[^a-z0-9]+'))
       .where((word) => word.isNotEmpty)
       .toSet();
+}
+
+double _scaleMass(double mass, double scaleFactor) {
+  _requireNonNegativeFinite(mass, 'La masa');
+  _requirePositiveFinite(scaleFactor, 'El factor de escalado');
+  final scaledMass = mass * scaleFactor;
+  if (!scaledMass.isFinite) {
+    throw const CalculatorDomainException(
+      CalculatorErrorCode.invalidInput,
+      'El peso escalado excede el rango permitido.',
+    );
+  }
+  return scaledMass;
 }
 
 double _grams(double flourGrams, double percent) => flourGrams * percent / 100;

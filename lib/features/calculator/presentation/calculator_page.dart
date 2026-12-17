@@ -11,6 +11,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../library/domain/recipe.dart';
 import '../domain/calculation_cache_item.dart';
 import '../domain/calculator_engine.dart';
+import 'recipe_summary_table.dart';
 
 enum _CalculatorMode { fromScratch, existingRecipe }
 
@@ -52,8 +53,15 @@ class _ActiveCalculation {
     required this.recipeMode,
     required this.totalMassGrams,
     required this.displayTotalMass,
+    required this.baseDisplayTotalMass,
     required this.displayUnit,
     required this.ingredients,
+    required this.summaryRows,
+    required this.baseFlourGrams,
+    required this.scaleFactor,
+    required this.hydrationPercent,
+    required this.hydrationDiagnostic,
+    required this.bakedMassGrams,
     required this.prefermentData,
     required this.division,
     required this.yieldMode,
@@ -66,8 +74,15 @@ class _ActiveCalculation {
   final RecipeMode recipeMode;
   final double totalMassGrams;
   final double displayTotalMass;
+  final double baseDisplayTotalMass;
   final String displayUnit;
   final List<RecipeIngredient> ingredients;
+  final List<RecipeSummaryRow> summaryRows;
+  final double baseFlourGrams;
+  final double scaleFactor;
+  final double hydrationPercent;
+  final HydrationDiagnostic hydrationDiagnostic;
+  final double bakedMassGrams;
   final PrefermentData? prefermentData;
   final DoughDivisionResult division;
   final _YieldMode yieldMode;
@@ -80,13 +95,23 @@ class _ActiveCalculation {
     DoughDivisionResult? division,
     _YieldMode? yieldMode,
     double? yieldValue,
+    double? scaleFactor,
+    double? displayTotalMass,
+    double? bakedMassGrams,
   }) => _ActiveCalculation(
     cacheItem: cacheItem ?? this.cacheItem,
     recipeMode: recipeMode,
     totalMassGrams: totalMassGrams,
-    displayTotalMass: displayTotalMass,
+    displayTotalMass: displayTotalMass ?? this.displayTotalMass,
+    baseDisplayTotalMass: baseDisplayTotalMass,
     displayUnit: displayUnit,
     ingredients: ingredients,
+    summaryRows: summaryRows,
+    baseFlourGrams: baseFlourGrams,
+    scaleFactor: scaleFactor ?? this.scaleFactor,
+    hydrationPercent: hydrationPercent,
+    hydrationDiagnostic: hydrationDiagnostic,
+    bakedMassGrams: bakedMassGrams ?? this.bakedMassGrams,
     prefermentData: prefermentData,
     division: division ?? this.division,
     yieldMode: yieldMode ?? this.yieldMode,
@@ -304,12 +329,20 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     });
 
     try {
+      _recipeScaleMultiplier = 1;
+      _targetBaseFlourGrams = null;
+      _targetFlourController.clear();
       final yieldData = _yieldSnapshot();
       late final RecipeMode recipeMode;
       late final double totalMassGrams;
       late final double displayTotalMass;
       late final String displayUnit;
       late final List<RecipeIngredient> recipeIngredients;
+      late final List<RecipeSummaryRow> summaryRows;
+      late final double baseFlourGrams;
+      late final double hydrationPercent;
+      late final HydrationDiagnostic hydrationDiagnostic;
+      late final double bakedMassGrams;
       PrefermentData? prefermentData;
       List<ExistingRecipeIngredientResult>? existingResults;
       ExistingRecipeResult? existingSummary;
@@ -323,6 +356,14 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         displayTotalMass = totalMassGrams;
         displayUnit = 'g';
         recipeIngredients = _creationIngredients(calculation);
+        summaryRows = _engine.buildSummaryRows(creationResult: calculation);
+        baseFlourGrams =
+            calculation.mainFlourGrams +
+            calculation.secondaryFlourGrams +
+            (calculation.preFerment?.flourGrams ?? 0);
+        hydrationPercent = calculation.hydrationPercent;
+        hydrationDiagnostic = calculation.hydrationDiagnostic;
+        bakedMassGrams = calculation.bakedMassGrams;
         final preferment = calculation.preFerment;
         if (preferment != null) {
           prefermentData = PrefermentData(
@@ -352,7 +393,7 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
           yieldData,
         );
       } else {
-        final unscaledCalculation = _engine.calculateExistingRecipe(
+        final calculation = _engine.calculateExistingRecipe(
           ingredients: [
             for (final item in _existingIngredients)
               ExistingRecipeIngredientInput(
@@ -367,16 +408,17 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
           ],
           outputUnit: _outputUnit,
         );
-        final calculation = unscaledCalculation.scaled(
-          multiplier: _targetBaseFlourGrams == null
-              ? _recipeScaleMultiplier
-              : null,
-          targetBaseFlourGrams: _targetBaseFlourGrams,
-        );
         recipeMode = RecipeMode.existingRecipe;
         totalMassGrams = calculation.totalMassGrams;
         displayTotalMass = calculation.totalMassInOutputUnit;
         displayUnit = _outputUnit.symbol;
+        summaryRows = _engine.buildSummaryRows(
+          existingRecipeResult: calculation,
+        );
+        baseFlourGrams = calculation.baseFlourGrams;
+        hydrationPercent = calculation.hydrationPercent;
+        hydrationDiagnostic = calculation.hydrationClassification;
+        bakedMassGrams = calculation.bakedMassGrams;
         existingResults = calculation.ingredients;
         existingSummary = calculation;
         recipeIngredients = [
@@ -397,6 +439,15 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
       }
 
       final division = _calculateDivision(displayTotalMass);
+      results['summaryRows'] = summaryRows.map((row) => row.toJson()).toList();
+      results['summaryMode'] = recipeMode == RecipeMode.fromScratch
+          ? RecipeSummaryMode.creation.name
+          : RecipeSummaryMode.existing.name;
+      results['scaleFactor'] = 1.0;
+      results['baseFlourGrams'] = baseFlourGrams;
+      results['hydrationPercent'] = hydrationPercent;
+      results['hydrationDiagnostic'] = hydrationDiagnostic.name;
+      results['bakedMassGrams'] = bakedMassGrams;
       results['division'] = _divisionSnapshot(
         division,
         _yieldMode,
@@ -417,8 +468,15 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
           recipeMode: recipeMode,
           totalMassGrams: totalMassGrams,
           displayTotalMass: displayTotalMass,
+          baseDisplayTotalMass: displayTotalMass,
           displayUnit: displayUnit,
           ingredients: recipeIngredients,
+          summaryRows: summaryRows,
+          baseFlourGrams: baseFlourGrams,
+          scaleFactor: 1,
+          hydrationPercent: hydrationPercent,
+          hydrationDiagnostic: hydrationDiagnostic,
+          bakedMassGrams: bakedMassGrams,
           prefermentData: prefermentData,
           division: division,
           yieldMode: _yieldMode,
@@ -868,6 +926,13 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
       _resetDraft();
       return;
     }
+    try {
+      await ref.read(appDatabaseProvider).saveCalculation(active.cacheItem);
+    } on Exception catch (error) {
+      _showMessage('No se pudo guardar el cálculo antes de registrarlo: $error');
+      return;
+    }
+    if (!mounted) return;
     await context.push('/calculator/save/${active.cacheItem.id}');
   }
 
@@ -989,13 +1054,8 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
 
   void _changeRecipeScale(double multiplier) {
     _targetFlourController.clear();
-    setState(() {
-      _recipeScaleMultiplier = multiplier;
-      _targetBaseFlourGrams = null;
-    });
-    if (_activeCalculation?.recipeMode == RecipeMode.existingRecipe) {
-      unawaited(_calculate(persist: false));
-    }
+    _targetBaseFlourGrams = null;
+    _applyScaleFactor(multiplier);
   }
 
   void _changeTargetBaseFlour(String value) {
@@ -1004,11 +1064,53 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         (parsed == null || !parsed.isFinite || parsed <= 0)) {
       return;
     }
-    setState(() {
-      _targetBaseFlourGrams = parsed;
-    });
-    if (_activeCalculation?.recipeMode == RecipeMode.existingRecipe) {
-      unawaited(_calculate(persist: false));
+    final active = _activeCalculation;
+    if (active == null) return;
+    _targetBaseFlourGrams = parsed;
+    _applyScaleFactor(parsed == null ? 1 : parsed / active.baseFlourGrams);
+  }
+
+  void _applyScaleFactor(double factor) {
+    final active = _activeCalculation;
+    if (active == null || !factor.isFinite || factor <= 0) return;
+    try {
+      final displayMass = _engine.scaleMass(
+        active.baseDisplayTotalMass,
+        factor,
+      );
+      final division = _calculateDivision(displayMass);
+      final result = Map<String, Object?>.from(
+        jsonDecode(active.cacheItem.resultSnapshotJson) as Map,
+      )..['scaleFactor'] = factor;
+      final cacheItem = CalculationCacheItem(
+        id: active.cacheItem.id,
+        timestamp: active.cacheItem.timestamp,
+        mode: active.cacheItem.mode,
+        inputSnapshotJson: active.cacheItem.inputSnapshotJson,
+        resultSnapshotJson: jsonEncode(result),
+      );
+      setState(() {
+        _recipeScaleMultiplier = factor;
+        _activeCalculation = active.copyWith(
+          cacheItem: cacheItem,
+          division: division,
+          scaleFactor: factor,
+          displayTotalMass: displayMass,
+          bakedMassGrams: _engine.scaleMass(active.bakedMassGrams, factor),
+        );
+        _calculationError = null;
+      });
+      unawaited(_persistScaledCalculation(cacheItem));
+    } on CalculatorDomainException catch (error) {
+      setState(() => _calculationError = error);
+    }
+  }
+
+  Future<void> _persistScaledCalculation(CalculationCacheItem item) async {
+    try {
+      await ref.read(appDatabaseProvider).saveCalculation(item);
+    } on Exception catch (error) {
+      _showMessage('No se pudo guardar el escalado del cálculo: $error');
     }
   }
 
@@ -1732,8 +1834,6 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
         const SizedBox(height: 20),
         _buildNewIngredientRow(),
         const SizedBox(height: 20),
-        _buildRecipeScaleControls(),
-        const SizedBox(height: 20),
         _SectionCard(
           title: 'Formato de salida',
           children: [
@@ -1993,19 +2093,25 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
     );
   }
 
-  Widget _buildRecipeScaleControls() => _SectionCard(
-    title: 'Escalado rápido de receta',
-    subtitle: 'Ajusta todos los ingredientes manteniendo sus porcentajes.',
+  Widget _buildRecipeScaleControls(_ActiveCalculation calculation) =>
+      _SectionCard(
+    title: 'Escalar lote',
+    subtitle:
+        'Mostrando lote ×${_yieldText(calculation.scaleFactor)} '
+        '(${calculation.baseFlourGrams.toStringAsFixed(1)} g → '
+        '${_engine.scaleMass(calculation.baseFlourGrams, calculation.scaleFactor).toStringAsFixed(1)} g de harina)',
     children: [
       Wrap(
         spacing: 8,
         children: [
-          for (final multiplier in [0.5, 1.0, 2.0])
+          for (final multiplier in [0.5, 1.0, 2.0, 3.0])
             ChoiceChip(
-              label: Text('×${_yieldText(multiplier)}'),
+              label: Text(
+                multiplier == 1 ? '×1 (Base)' : '×${_yieldText(multiplier)}',
+              ),
               selected:
                   _targetBaseFlourGrams == null &&
-                  _recipeScaleMultiplier == multiplier,
+                  calculation.scaleFactor == multiplier,
               onSelected: (_) => _changeRecipeScale(multiplier),
             ),
         ],
@@ -2013,7 +2119,9 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
       const SizedBox(height: 12),
       TextField(
         controller: _targetFlourController,
-        decoration: const InputDecoration(labelText: 'Harina objetivo (g)'),
+        decoration: const InputDecoration(
+          labelText: 'Harina total deseada (g)',
+        ),
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         inputFormatters: [
           FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
@@ -2056,22 +2164,16 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
               ),
             ),
             const SizedBox(height: 12),
-            if (calculation.existingIngredientResults case final rows?)
-              for (final row in rows)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(row.name, style: textTheme.titleSmall),
-                  subtitle: Text(
-                    '${row.originalAmount} ${row.originalUnit.symbol} '
-                    '→ ${row.weightGrams.toStringAsFixed(1)} g',
-                    style: AppTheme.tabularNumber(textTheme.bodySmall),
-                  ),
-                  trailing: Text(
-                    '${row.bakerPercent.toStringAsFixed(1)}%',
-                    style: AppTheme.tabularNumber(textTheme.labelLarge),
-                  ),
-                ),
+            _buildRecipeScaleControls(calculation),
+            const SizedBox(height: 12),
+            Text('Tabla resumen', style: textTheme.titleMedium),
+            RecipeSummaryTable(
+              rows: calculation.summaryRows
+                  .map((row) => row.scaled(calculation.scaleFactor))
+                  .toList(growable: false),
+              existingRecipe:
+                  calculation.recipeMode == RecipeMode.existingRecipe,
+            ),
             if (calculation.recipeMode == RecipeMode.fromScratch)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -2093,25 +2195,28 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
                   ),
             if (calculation.recipeMode == RecipeMode.existingRecipe)
               _fallbackWarning(calculation),
+            _SectionCard(
+              title: 'Diagnóstico de hidratación',
+              children: [
+                Text(
+                  '${calculation.hydrationPercent.toStringAsFixed(1)}% · '
+                  '${calculation.hydrationDiagnostic.label}',
+                  style: AppTheme.tabularNumber(textTheme.bodyMedium),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Rendimiento tras horneado (merma 14%): '
+                  '${calculation.bakedMassGrams.toStringAsFixed(1)} g',
+                  style: AppTheme.tabularNumber(textTheme.bodyMedium),
+                ),
+              ],
+            ),
             if (calculation.existingRecipeSummary case final summary?) ...[
               const SizedBox(height: 8),
-              _SectionCard(
-                title: 'Diagnóstico de hidratación',
-                children: [
-                  Text(
-                    '${summary.hydrationPercent.toStringAsFixed(1)}% · '
-                    '${summary.hydrationClassification.label}',
-                    style: AppTheme.tabularNumber(textTheme.bodyMedium),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Después del horneado: '
-                    '${summary.bakedMassInOutputUnit.toStringAsFixed(2)} '
-                    '${summary.outputUnit.symbol} '
-                    '(14% de merma)',
-                    style: AppTheme.tabularNumber(textTheme.bodyMedium),
-                  ),
-                ],
+              Text(
+                'Rendimiento en ${summary.outputUnit.symbol}: '
+                '${_engine.scaleMass(summary.bakedMassInOutputUnit, calculation.scaleFactor).toStringAsFixed(2)}',
+                style: textTheme.bodySmall,
               ),
             ],
             const Divider(),
@@ -2195,7 +2300,10 @@ class _CalculatorPageState extends ConsumerState<CalculatorPage> {
 
   double _activeWaterGrams(_ActiveCalculation calculation) {
     final result = jsonDecode(calculation.cacheItem.resultSnapshotJson) as Map;
-    return (result['mainWaterGrams'] as num?)?.toDouble() ?? 0;
+    return _engine.scaleMass(
+      (result['mainWaterGrams'] as num?)?.toDouble() ?? 0,
+      calculation.scaleFactor,
+    );
   }
 
   Widget _fallbackWarning(_ActiveCalculation calculation) {
@@ -2582,22 +2690,6 @@ bool _isVolumeUnit(MeasurementUnit unit) => switch (unit) {
   MeasurementUnit.teaspoon => true,
   _ => false,
 };
-
-extension on MeasurementUnit {
-  String get symbol => switch (this) {
-    MeasurementUnit.milligram => 'mg',
-    MeasurementUnit.gram => 'g',
-    MeasurementUnit.kilogram => 'kg',
-    MeasurementUnit.milliliter => 'ml',
-    MeasurementUnit.liter => 'l',
-    MeasurementUnit.ounce => 'oz',
-    MeasurementUnit.pound => 'lb',
-    MeasurementUnit.cup => 'taza',
-    MeasurementUnit.tablespoon => 'cda',
-    MeasurementUnit.teaspoon => 'cdta',
-    MeasurementUnit.unit => 'unidad',
-  };
-}
 
 extension on OutputMassUnit {
   String get symbol => switch (this) {

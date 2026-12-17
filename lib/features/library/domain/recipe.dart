@@ -1,10 +1,13 @@
 import 'package:uuid/uuid.dart';
 
 import '../../../core/database/sync_status.dart';
+import '../../calculator/domain/calculator_engine.dart';
 
 enum RecipeMode { fromScratch, existingRecipe }
 
 enum YieldType { byUnit, byWeight }
+
+enum RecipeSummaryMode { creation, existing }
 
 class RecipeIngredient {
   const RecipeIngredient({
@@ -101,6 +104,12 @@ class Recipe {
     this.prefermentData,
     required this.yieldConfig,
     this.portioningConfig,
+    this.summaryRows,
+    this.summaryMode,
+    this.scaleFactor = 1,
+    this.hydrationPercent,
+    this.hydrationDiagnostic,
+    this.bakedMassGrams,
     required this.totalMassGrams,
     this.latitude,
     this.longitude,
@@ -126,6 +135,12 @@ class Recipe {
   final PrefermentData? prefermentData;
   final YieldConfig yieldConfig;
   final YieldConfig? portioningConfig;
+  final List<RecipeSummaryRow>? summaryRows;
+  final RecipeSummaryMode? summaryMode;
+  final double scaleFactor;
+  final double? hydrationPercent;
+  final HydrationDiagnostic? hydrationDiagnostic;
+  final double? bakedMassGrams;
   final double totalMassGrams;
   final double? latitude;
   final double? longitude;
@@ -149,6 +164,12 @@ class Recipe {
     'prefermentData': prefermentData?.toJson(),
     'yieldConfig': yieldConfig.toJson(),
     'portioningConfig': portioningConfig?.toJson(),
+    'summaryRows': summaryRows?.map((row) => row.toJson()).toList(),
+    'summaryMode': summaryMode?.name,
+    'scaleFactor': scaleFactor,
+    'hydrationPercent': hydrationPercent,
+    'hydrationDiagnostic': hydrationDiagnostic?.name,
+    'bakedMassGrams': bakedMassGrams,
     'totalMassGrams': totalMassGrams,
     'latitude': latitude,
     'longitude': longitude,
@@ -189,6 +210,26 @@ class Recipe {
         : YieldConfig.fromJson(
             Map<String, Object?>.from(json['portioningConfig']! as Map),
           ),
+    summaryRows: json['summaryRows'] == null
+        ? null
+        : (json['summaryRows']! as List<Object?>)
+              .map(
+                (item) => RecipeSummaryRow.fromJson(
+                  Map<String, Object?>.from(item! as Map),
+                ),
+              )
+              .toList(growable: false),
+    summaryMode: json['summaryMode'] == null
+        ? null
+        : RecipeSummaryMode.values.byName(json['summaryMode']! as String),
+    scaleFactor: (json['scaleFactor'] as num?)?.toDouble() ?? 1,
+    hydrationPercent: (json['hydrationPercent'] as num?)?.toDouble(),
+    hydrationDiagnostic: json['hydrationDiagnostic'] == null
+        ? null
+        : HydrationDiagnostic.values.byName(
+            json['hydrationDiagnostic']! as String,
+          ),
+    bakedMassGrams: (json['bakedMassGrams'] as num?)?.toDouble(),
     totalMassGrams: (json['totalMassGrams']! as num).toDouble(),
     latitude: (json['latitude'] as num?)?.toDouble(),
     longitude: (json['longitude'] as num?)?.toDouble(),
